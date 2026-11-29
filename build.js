@@ -7,5 +7,6 @@ const assets={CORE:read('comparison-screen.js')+'\n'+read('prior-art.js')+'\n'+r
   FIELD:pack(JSON.parse(read('data/synthetic-field-review.json'))),
   CLASSIFICATION:pack(JSON.parse(read('data/synthetic-classification-review.json'))),
   CASES:pack(['air','steps'].map(n=>JSON.parse(read('examples/'+n+'.json'))))};
-html=html.replace(/\/\*(CORE|UI|LIB|CASES|FIELD|CLASSIFICATION)\*\//g,(_,k)=>assets[k]);
+assets.STYLE=read('workbench.css');
+html=html.replace(/\/\*(CORE|UI|LIB|CASES|FIELD|CLASSIFICATION|STYLE)\*\//g,(_,k)=>assets[k]);
 fs.writeFileSync(path.join(__dirname,'index.html'),html);

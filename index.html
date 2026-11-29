@@ -1,10 +1,231 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk; base-uri 'none'; form-action 'none'"><title>TopicForge · 课题工作台</title><style>
-:root{color-scheme:light;--ink:#172f31;--muted:#465f60;--teal:#146655;--line:#bfcfc4;--paper:#fffefa;--base:#f0f1eb;--sans:"Source Sans 3","Microsoft YaHei","PingFang SC",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:15px/1.72 var(--sans)}header,main,footer{max-width:1160px;margin:auto;width:calc(100% - 60px)}header{display:flex;align-items:center;gap:18px;padding:18px 0;border-bottom:1px solid #9bad9f}header strong{font:700 27px Georgia,serif;letter-spacing:-1px}header span,footer,.meta{color:var(--muted);font-size:13px}main{padding:27px 0 40px}h1,h2,h3,p{margin-top:0}h1{font:600 clamp(28px,4vw,42px)/1.3 Georgia,SimSun,serif;margin-bottom:7px}h2{font-size:21px}h3{font-size:16px}p{margin-bottom:10px}.grid{margin-top:18px;display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.3fr);gap:24px;align-items:start}.panel{background:var(--paper);padding:22px;border:1px solid var(--line);min-width:0}label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}input,textarea,select,button{font:inherit}input:not([type=file]),textarea,select{padding:7px 9px;width:100%;border:1px solid #a7b7ab;color:var(--ink);background:white;border-radius:3px}textarea{resize:vertical}button,.files{border:1px solid var(--line);background:var(--paper);color:var(--teal);cursor:pointer;border-radius:3px;font-weight:600;padding:6px 12px;font-size:14px}button:hover,.files:hover{border-color:var(--teal)}button.primary{background:var(--teal);color:white;border-color:var(--teal)}button:focus-visible,a:focus-visible{outline:3px solid #a57425;outline-offset:2px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}.card{padding:16px 0;border-top:1px solid var(--line)}.card p,dd{overflow-wrap:anywhere}.card h3{margin:2px 0 5px}.card h3 b{color:var(--teal);font:italic 23px Georgia,serif;padding-right:8px}details{margin-top:10px}summary{cursor:pointer;color:var(--teal)}dt{font-weight:600;color:var(--muted);font-size:13px;margin-top:9px}dd{margin:1px 0 8px}.paper{margin-top:24px;max-width:880px}.paper blockquote{margin:12px 0;background:#eef4ee;border-left:3px solid var(--teal);padding:12px 16px}.status{margin:11px 0;color:var(--teal)}.status.error{color:#973621}.files{display:inline-flex;align-items:center;margin:0;position:relative}.files input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.files:focus-within{outline:2px solid #a57425}a{color:var(--teal)}footer{border-top:1px solid var(--line);padding:14px 0 26px}.guide{color:var(--muted)}[hidden]{display:none!important}ul{padding-left:1.4em}@media(max-width:750px){header,main,footer{width:calc(100% - 28px)}.grid{display:block}.panel{padding:17px;margin-top:14px}}@media print{header,.grid,.actions,.guide,footer,#msg,.status,.intro{display:none!important}main,.paper{width:100%;max-width:none;padding:0;border:0}body{background:white}a{color:inherit}.paper h2{margin-top:12px}}
-</style></head><body><header><strong>TopicForge</strong><span>本地研究工作台</span></header><main><div class="intro"><h1>从实验室条件到候选课题</h1><p class="guide">填写案例或载入示例，在本机按规则生成候选。可查找相近论文并记录核读结论，再把选中的方向导出为导师讨论稿。</p></div>
-<div class="grid"><section class="panel"><h2>案例资料</h2><label for="example">示例或新案例</label><select id="example"><option value="">新案例</option><option value="0">环境监测 · 湿度与颗粒物测量</option><option value="1">运动测量 · 日常活动计步</option><option value="field">合成案例 · 野外观察比较</option><option value="classification">合成案例 · 分类方法定位</option></select><div class="actions"><label class="files">导入案例 JSON<input type="file" id="caseFile" accept=".json"></label><label class="files">替换资料库 JSON<input type="file" id="libFile" accept=".json"></label></div><p id="libInfo" class="meta"></p><details><summary>为新主题查找公开文献</summary><label for="publicQuery">发送到 Europe PMC 的公开检索词</label><input id="publicQuery" placeholder="例如 optical character recognition AND document" maxlength="400"><p class="meta">点下方按钮后仅发送此栏内容。获取最多六条摘要，建议在案例主题词中加入相应英文术语。</p><button type="button" id="searchPublic">检索并使用摘要</button><p id="searchState" class="meta" role="status"></p></details>
-<form id="intake"><label for="title">案例名称</label><input required id="title"><label for="context">研究对象或情境</label><input required id="context"><label for="outcome">希望观察什么</label><input required id="outcome"><label for="seed">已有想法（可留空）</label><textarea id="seed" rows="2"></textarea><label for="keywords">主题词（每行一个，或用逗号分隔）</label><textarea required id="keywords" rows="2"></textarea><label for="capabilities">已具备的条件（每行一项）</label><textarea id="capabilities" rows="2"></textarea><label for="constraints">资源限制（每行一项）</label><textarea id="constraints" rows="2"></textarea><div class="actions"><button class="primary" type="submit">生成候选课题</button><button type="button" id="exportCase">保存案例</button></div></form></section>
-<section class="panel" id="results"><h2>候选课题</h2><div id="output"></div></section></div><p id="msg" role="status" aria-live="polite" class="status"></p><section id="paper" class="panel paper" hidden tabindex="-1"></section></main><footer>本地原型 · 资料作者的观察与程序提出的假设分别列出。示例实验室条件为虚构输入。</footer>
-<script>'use strict';
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#101419">
+  <title>TopicForge · 课题工作台</title>
+  <style>:root {
+  color-scheme: dark;
+  --page: #101419;
+  --panel: #181e25;
+  --well: #13181e;
+  --raised: #202832;
+  --line: #36414c;
+  --ink: #f0f1ed;
+  --body: #cbd1d5;
+  --muted: #a2afb8;
+  --accent: #f2b987;
+  --accent-ink: #342114;
+  --mint: #9bcbbf;
+  --sans: "Source Sans 3", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --display: "STIX Two Text", Georgia, "Songti SC", "SimSun", serif;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--body); font: 15px/1.65 var(--sans); }
+.wrap { width: min(1280px, calc(100% - clamp(32px, 8vw, 132px))); margin-inline: auto; }
+.topbar { border-bottom: 1px solid #2d3740; background: #12171c; }
+.bar-content, .brand, nav, .local, .panel-head, .actions { display: flex; align-items: center; }
+.bar-content { min-height: 63px; gap: 38px; }
+.brand { gap: 12px; color: var(--ink); font: 600 25px/1.1 var(--display); letter-spacing: -.9px; }
+.brand-mark { position: relative; display: inline-block; width: 25px; height: 27px; }
+.brand-mark::before, .brand-mark::after { content: ""; position: absolute; width: 14px; height: 14px; border: 1.8px solid var(--accent); transform: rotate(-30deg) skewX(28deg) scaleY(.86); }
+.brand-mark::before { top: 2px; left: 4px; background: #3a2b23; z-index: 1; }
+.brand-mark::after { top: 8px; left: 4px; border-color: #b78b65; }
+nav { gap: 24px; padding-left: 30px; border-left: 1px solid var(--line); }
+nav a { color: var(--muted); text-decoration: none; font-size: 13px; }
+nav a:hover { color: var(--ink); }
+.local { margin-left: auto; gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.local i { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 4px #20312f; }
+.intro { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 190px; overflow: hidden; border-bottom: 1px solid var(--line); }
+.intro-text { position: relative; z-index: 1; padding: 30px 0; max-width: 60%; }
+h1, h2, h3, p, dl, blockquote { margin: 0; }
+h1, h2, h3 { color: var(--ink); }
+h1 { font: 600 clamp(38px, 4.3vw, 60px)/1.18 var(--display); letter-spacing: .015em; }
+.intro p { max-width: 38em; margin-top: 12px; color: var(--muted); }
+#contours { position: absolute; right: 0; width: 45%; height: 100%; pointer-events: none; }
+.grid { display: grid; grid-template-columns: minmax(290px, .82fr) minmax(0, 1.42fr); gap: clamp(14px, 2vw, 30px); align-items: start; margin: 25px 0; }
+.panel { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); scroll-margin-top: 16px; }
+.panel-head { gap: 12px; padding: 17px clamp(16px, 2vw, 28px); border-bottom: 1px solid var(--line); }
+h2 { font-size: 19px; font-weight: 650; letter-spacing: .03em; }
+.panel-icon { position: relative; display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid #584a3c; border-radius: 8px; color: var(--accent); background: #2b2825; }
+.panel-icon::before, .panel-icon::after { content: ""; position: absolute; border: 1.4px solid currentColor; }
+.folder::before { width: 15px; height: 10px; top: 10px; border-radius: 2px; }
+.folder::after { width: 6px; height: 2px; top: 8px; left: 6px; border-bottom: none; border-radius: 2px 2px 0 0; }
+.sheets::before { width: 10px; height: 13px; border-radius: 1px; top: 7px; left: 8px; }
+.sheets::after { width: 8px; height: 11px; border-top: none; border-left: none; top: 11px; left: 13px; }
+.panel-body, .paper { padding: clamp(16px, 2vw, 28px); }
+.meta, .guide, small, footer { color: var(--muted); font-size: 13px; }
+label { display: block; margin: 15px 0 5px; color: var(--ink); font-weight: 550; font-size: 14px; }
+label:first-child { margin-top: 0; }
+label small { margin-left: 5px; font-size: 12px; font-weight: 400; }
+input, select, textarea, button { font: inherit; }
+input:not([type=file]), textarea, select { width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid #52606a; border-radius: 7px; color: var(--ink); background: var(--well); font-size: 14px; }
+textarea { display: block; resize: vertical; }
+select { min-height: 41px; cursor: pointer; }
+select:has(option[value=""]:checked), input::placeholder, textarea::placeholder { color: var(--muted); }
+label input, label textarea, label select { display: block; margin-top: 4px; }
+button, .files { display: inline-flex; align-items: center; justify-content: center; min-height: 37px; padding: 7px 13px; border: 1px solid #48545e; border-radius: 7px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 550; line-height: 1.5; cursor: pointer; }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+button:disabled { cursor: wait; opacity: .65; }
+:focus-visible, .files:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.actions { flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.file-actions { margin-top: 10px; }
+.files { margin: 0; position: relative; }
+.files input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+#libInfo { margin: 10px 0 16px; }
+#intake { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+details { min-width: 0; padding: 0 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--well); }
+details[open] { padding-bottom: 12px; }
+summary { display: flex; align-items: baseline; gap: 9px; padding: 9px 0; list-style: none; cursor: pointer; color: var(--body); font-size: 14px; overflow-wrap: anywhere; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; display: inline-block; align-self: flex-start; flex: 0 0 6px; width: 6px; height: 6px; margin: 7px 2px 0 1px; border: solid var(--accent); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+details[open] > summary::before { transform: rotate(135deg); }
+details[open] > summary { color: var(--accent); }
+.lookup-body > *, .prior-panel p { margin-top: 8px; }
+fieldset { min-width: 0; margin: 14px 0; padding: 10px 12px 14px; border: 1px solid var(--line); border-radius: 7px; }
+legend { padding: 0 5px; color: var(--ink); font-weight: 600; }
+ol, ul { padding-inline-start: 1.5em; }
+.card, .paper, .prior-panel, .empty { overflow-wrap: anywhere; }
+.card { padding: clamp(14px, 1.6vw, 22px); margin-bottom: 12px; background: #1d242d; border: 1px solid var(--line); border-radius: 10px; }
+.card.selected { border-color: var(--accent); }
+.card-head { display: grid; grid-template-columns: auto 1fr; align-items: start; column-gap: 12px; }
+.card-id { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 40px; border: 1px solid #71604d; color: var(--accent); border-radius: 6px; background: #2c2926; font: 22px/1 var(--display); }
+.card-kind { color: var(--mint); font-size: 12px; }
+.card h3 { font-size: 18px; line-height: 1.5; }
+.question { margin: 12px 0 16px; }
+.run-info { color: var(--muted); font-size: 13px; margin-bottom: 15px; }
+dt { margin-top: 12px; color: var(--mint); font-size: 13px; font-weight: 550; }
+dd { margin: 3px 0 10px; }
+a { color: var(--accent); text-underline-offset: .19em; }
+.empty { display: grid; justify-items: center; align-content: center; text-align: center; min-height: 290px; padding: 28px 18px; border: 1px dashed #3b4955; border-radius: 9px; background: radial-gradient(ellipse at 50% 36%, #222a30, transparent 64%), var(--well); }
+.empty h3 { margin: 18px 0 6px; font-size: 17px; font-weight: 550; }
+.empty p { max-width: 30em; }
+.empty-figure { position: relative; display: block; width: 82px; height: 64px; }
+.empty-figure::before, .empty-figure::after { content: ""; position: absolute; width: 44px; height: 54px; left: 17px; border: 1px solid; border-radius: 5px; }
+.empty-figure::before { top: 0; transform: rotate(-16deg); border-color: #516665; background: #232f32; }
+.empty-figure::after { top: 5px; left: 25px; transform: rotate(9deg); border-color: #a18970; background: linear-gradient(var(--accent), var(--accent)) 9px 12px / 10px 2px, repeating-linear-gradient(to bottom, #73838b 0 1px, transparent 1px 6px) 9px 24px / 25px 14px, #2b3136; background-repeat: no-repeat; }
+.paper { margin: 20px auto 30px; max-width: 900px; }
+.paper h2 { font: 600 clamp(23px, 3vw, 32px)/1.5 var(--display); margin-top: 5px; }
+.paper h3 { margin: 24px 0 8px; }
+.paper p { margin: 10px 0; }
+.paper blockquote { margin: 17px 0 22px; padding: 13px 18px; border-left: 2px solid var(--accent); background: var(--well); }
+.status { color: var(--mint); margin: 14px 0; }
+.status:empty, [role=status]:empty { margin: 0; }
+.status.error { color: #ffac9b; }
+footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
+[hidden] { display: none !important; }
+@media (hover: hover) {
+  button:hover:not(:disabled), .files:hover { border-color: var(--accent); }
+  button.primary:hover:not(:disabled) { background: #ffcca0; }
+  summary:hover { color: var(--accent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
+  #contours { animation: reveal 750ms ease-out; }
+  .card, .empty, .paper:not([hidden]) { animation: enter 240ms ease-out both; }
+  .card:nth-of-type(2) { animation-delay: 35ms; }
+  .card:nth-of-type(3) { animation-delay: 70ms; }
+  details[open] > :not(summary) { animation: reveal 180ms ease-out; }
+  summary::before { transition: transform 160ms ease; }
+  button, .files, input, textarea, select, a, .card { transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease; }
+}
+@media (max-width: 800px) {
+  .grid { grid-template-columns: 1fr; }
+  .intro { min-height: 150px; }
+  .intro-text { max-width: 66%; }
+  #contours { width: 35%; }
+  .empty { min-height: 210px; }
+}
+@media (max-width: 540px) {
+  .bar-content { min-height: 54px; gap: 14px; }
+  .brand { gap: 8px; font-size: 22px; }
+  nav { margin-left: auto; gap: 14px; border: 0; padding: 0; }
+  .local { display: none; }
+  .intro-text { max-width: 100%; }
+  .intro-text p { max-width: 31em; }
+  #contours { width: 44%; height: 67%; top: 0; opacity: .24; z-index: -1; animation: none; }
+  .grid { margin: 16px 0; }
+  input:not([type=file]), textarea, select { font-size: 16px; }
+  .panel-body, .paper { padding: 15px; }
+}
+@media print {
+  :root { color-scheme: light; --ink: #111; --body: #222; --muted: #454545; --accent: #433325; --mint: #343434; --well: #fff; --line: #bbb; }
+  .topbar, .grid, .actions, footer, .status, .intro { display: none !important; }
+  body, main.wrap, .paper { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; background: white; color: #111; }
+  .paper { animation: none !important; }
+  .paper h2, .paper h3, dt { break-after: avoid; }
+  .paper blockquote { border-color: #888; }
+  a { color: inherit; }
+}
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap bar-content">
+      <span class="brand"><i class="brand-mark" aria-hidden="true"></i>TopicForge</span>
+      <nav aria-label="工作台导航"><a href="#case">案例资料</a><a href="#results">候选课题</a></nav>
+      <span class="local"><i aria-hidden="true"></i>本地工作台</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div class="intro-text"><h1>课题工作台</h1><p>从实验室条件出发，生成候选方向，核对文献依据，形成导师讨论稿。</p></div>
+      <canvas id="contours" width="900" height="290" aria-hidden="true"></canvas>
+    </div>
+    <div class="grid">
+      <section class="panel" id="case" aria-labelledby="case-title">
+        <div class="panel-head"><span class="panel-icon folder" aria-hidden="true"></span><h2 id="case-title">案例资料</h2></div>
+        <div class="panel-body">
+          <label for="example">示例或新案例</label>
+          <select id="example">
+            <option value="" selected disabled hidden>请选择（也可直接填写下方资料）</option>
+            <option value="new">新建空白案例</option>
+            <option value="0">环境监测 · 湿度与颗粒物测量</option>
+            <option value="1">运动测量 · 日常活动计步</option>
+            <option value="field">合成案例 · 野外观察比较</option>
+            <option value="classification">合成案例 · 分类方法定位</option>
+            <option value="comparison">滴灌与喷灌 · 两组对照筛选</option>
+          </select>
+          <div class="actions file-actions">
+            <label class="files">导入案例 JSON<input type="file" id="caseFile" accept=".json"></label>
+            <label class="files">替换资料库 JSON<input type="file" id="libFile" accept=".json"></label>
+          </div>
+          <p id="libInfo" class="meta"></p>
+          <details class="lookup"><summary>为新主题查找公开文献</summary>
+            <div class="lookup-body">
+              <label for="publicQuery">发送到 Europe PMC 的公开检索词</label>
+              <input id="publicQuery" placeholder="例如 optical character recognition AND document" maxlength="400">
+              <p class="meta">仅发送此栏内容，最多获取六条摘要。案例主题词中可加入相应英文术语。</p>
+              <button type="button" id="searchPublic">检索并使用摘要</button>
+              <p id="searchState" class="meta" role="status"></p>
+            </div>
+          </details>
+          <form id="intake">
+            <label for="title">案例名称</label><input required id="title">
+            <label for="context">研究对象或情境</label><input required id="context">
+            <label for="outcome">希望观察什么</label><input required id="outcome">
+            <label for="seed">已有想法 <small>选填</small></label><textarea id="seed" rows="2"></textarea>
+            <label for="keywords">主题词 <small>每行一个，或用逗号分隔</small></label><textarea required id="keywords" rows="2"></textarea>
+            <label for="capabilities">已具备的条件 <small>每行一项</small></label><textarea id="capabilities" rows="2"></textarea>
+            <label for="constraints">资源限制 <small>每行一项</small></label><textarea id="constraints" rows="2"></textarea>
+            <div class="actions"><button class="primary" type="submit">生成候选课题</button><button type="button" id="exportCase">保存案例</button></div>
+          </form>
+        </div>
+      </section>
+      <section class="panel" id="results" aria-labelledby="results-title">
+        <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">候选课题</h2></div>
+        <div id="output" class="panel-body"></div>
+      </section>
+    </div>
+    <p id="msg" role="status" aria-live="polite" class="status"></p>
+    <section id="paper" class="panel paper" aria-label="导师讨论稿" hidden tabindex="-1"></section>
+  </main>
+  <footer class="wrap">示例中的实验室条件为虚构输入。文献观察与程序提出的假设分别列出。</footer>
+  <script>'use strict';
 
 // Match the locally specified contrast against the authors' own study description.
 const ComparisonScreen = (() => {
@@ -506,7 +727,9 @@ function screenAbstracts(input, corpus) {
     formal_stage_passed:false}, corpus.articles.map(({id,title,url,abstract})=>({id,title,url,abstract})),{scope:'当前摘要库'});
 }
 if(typeof module!=='undefined'&&module.exports) module.exports={...module.exports,screenAbstracts};
-</script><script>const initialLibrary=[{"id":"PM-RH","title":"Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor","url":"https://doi.org/10.5194/amt-14-4617-2021","tags":["PM2.5","PurpleAir","颗粒物"],"factor":"相对湿度","scope":"美国多地区 PurpleAir 与参比监测的共址比较","finding":"作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。","needs":["相对湿度","参比"],"level":"原始研究，摘要与结果节选","locator":"Abstract"},{"id":"PM-SMOKE","title":"Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/","tags":["PM2.5","颗粒物","烟霾"],"factor":"烟霾暴露情境","scope":"野火烟雾期间传感器和参比仪器共址测量","finding":"作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。","needs":["烟霾标记","参比"],"level":"原始研究，方法与讨论节选","locator":"Methods / Discussion"},{"id":"STEP-CARRY","title":"How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study","url":"https://doi.org/10.2196/10418","tags":["计步","步数","iPhone","step count"],"factor":"手机携带习惯","scope":"日常生活中 iPhone 计步与计步器对照","finding":"作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。","needs":["佩戴日志","对照计步"],"level":"原始研究，摘要","locator":"Abstract / Results"},{"id":"STEP-TASK","title":"Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types","url":"https://doi.org/10.3390/ijerph17249314","tags":["计步","步数","step count","加速度计"],"factor":"步行任务类型","scope":"连续步行、间歇步行及日常活动任务","finding":"研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。","needs":["任务标注","对照计步"],"level":"原始研究，摘要与讨论节选","locator":"Abstract / Discussion"}];const exampleCases=[{"id":"air","title":"社区低成本颗粒物传感器的跨站点偏差","seed":"已有湿度校正是否能迁移到另一处站点？","context":"社区的独立留出站点","outcome":"相对参比仪器的 PM2.5 测量偏差","keywords":["PM2.5","颗粒物","PurpleAir"],"capabilities":["参比仪器共址记录","相对湿度时间序列","站点编号"],"constraints":["只使用历史记录","部分时段缺参考值"]},{"id":"steps","title":"校园步数记录在日常活动中的可靠性","seed":"","context":"校园日常活动记录","outcome":"手机与对照计步之间的步数差","keywords":["计步","步数","加速度计"],"capabilities":["加速度计记录","任务标注","对照计步","佩戴日志"],"constraints":["仅使用虚构的汇总记录","无连续视频"]}];const classificationExample={"topic":{"title":"Synthetic classification comparison","question":"In this fictional example, how do two evaluation splits affect an illustrative classification metric?","comparison":"Compare random and group-separated evaluation splits using the same fictional dataset.","first_check":"This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional classification records","outcome":"illustrative classification metric","keywords":["synthetic example","classification"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional classification evaluation split","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic classification study used for interface testing","url":"https://example.org/topicforge/classification-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two evaluation splits and records an illustrative classification metric.","basis":"Synthetic fixture for interface testing","context":"No real dataset, model result, or published finding is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"The synthetic experiment compares random and group-separated splits.","locator":"Synthetic Methods"},"result":{"text":"The illustrative metric is included only to demonstrate evidence rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table A","caption":"Illustrative random-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-a"},{"label":"Synthetic Table B","caption":"Illustrative group-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-b"}],"review":false}}],"proposed":"Compare random and group-separated evaluation splits using the same fictional dataset."}};const fieldExample={"topic":{"title":"Synthetic field-observation comparison","question":"In this fictional example, do observations from two time windows differ on an illustrative measurement?","comparison":"Compare fictional early and late observation windows using the same measurement definition.","first_check":"This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional field records","outcome":"illustrative measurement","keywords":["synthetic example","field observation"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional field observation comparison","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic field study used for interface testing","url":"https://example.org/topicforge/field-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two fictional observation windows and records one illustrative outcome.","basis":"Synthetic fixture for interface testing","context":"No experiment, participant, or published result is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"Fictional records were grouped into early and late observation windows.","locator":"Synthetic Methods"},"result":{"text":"An illustrative value appears here only to demonstrate result rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table 1","caption":"Illustrative table caption for the interface demo.","basis":"Synthetic fixture","url":"https://example.org/topicforge/field-fixture#table1"}],"review":false}}],"proposed":"Compare fictional early and late observation windows using the same measurement definition."}};</script><script>const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
+</script>
+  <script>const initialLibrary=[{"id":"PM-RH","title":"Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor","url":"https://doi.org/10.5194/amt-14-4617-2021","tags":["PM2.5","PurpleAir","颗粒物"],"factor":"相对湿度","scope":"美国多地区 PurpleAir 与参比监测的共址比较","finding":"作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。","needs":["相对湿度","参比"],"level":"原始研究，摘要与结果节选","locator":"Abstract"},{"id":"PM-SMOKE","title":"Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/","tags":["PM2.5","颗粒物","烟霾"],"factor":"烟霾暴露情境","scope":"野火烟雾期间传感器和参比仪器共址测量","finding":"作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。","needs":["烟霾标记","参比"],"level":"原始研究，方法与讨论节选","locator":"Methods / Discussion"},{"id":"STEP-CARRY","title":"How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study","url":"https://doi.org/10.2196/10418","tags":["计步","步数","iPhone","step count"],"factor":"手机携带习惯","scope":"日常生活中 iPhone 计步与计步器对照","finding":"作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。","needs":["佩戴日志","对照计步"],"level":"原始研究，摘要","locator":"Abstract / Results"},{"id":"STEP-TASK","title":"Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types","url":"https://doi.org/10.3390/ijerph17249314","tags":["计步","步数","step count","加速度计"],"factor":"步行任务类型","scope":"连续步行、间歇步行及日常活动任务","finding":"研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。","needs":["任务标注","对照计步"],"level":"原始研究，摘要与讨论节选","locator":"Abstract / Discussion"}];const exampleCases=[{"id":"air","title":"社区低成本颗粒物传感器的跨站点偏差","seed":"已有湿度校正是否能迁移到另一处站点？","context":"社区的独立留出站点","outcome":"相对参比仪器的 PM2.5 测量偏差","keywords":["PM2.5","颗粒物","PurpleAir"],"capabilities":["参比仪器共址记录","相对湿度时间序列","站点编号"],"constraints":["只使用历史记录","部分时段缺参考值"]},{"id":"steps","title":"校园步数记录在日常活动中的可靠性","seed":"","context":"校园日常活动记录","outcome":"手机与对照计步之间的步数差","keywords":["计步","步数","加速度计"],"capabilities":["加速度计记录","任务标注","对照计步","佩戴日志"],"constraints":["仅使用虚构的汇总记录","无连续视频"]}];const classificationExample={"topic":{"title":"Synthetic classification comparison","question":"In this fictional example, how do two evaluation splits affect an illustrative classification metric?","comparison":"Compare random and group-separated evaluation splits using the same fictional dataset.","first_check":"This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional classification records","outcome":"illustrative classification metric","keywords":["synthetic example","classification"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional classification evaluation split","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic classification study used for interface testing","url":"https://example.org/topicforge/classification-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two evaluation splits and records an illustrative classification metric.","basis":"Synthetic fixture for interface testing","context":"No real dataset, model result, or published finding is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"The synthetic experiment compares random and group-separated splits.","locator":"Synthetic Methods"},"result":{"text":"The illustrative metric is included only to demonstrate evidence rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table A","caption":"Illustrative random-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-a"},{"label":"Synthetic Table B","caption":"Illustrative group-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-b"}],"review":false}}],"proposed":"Compare random and group-separated evaluation splits using the same fictional dataset."}};const fieldExample={"topic":{"title":"Synthetic field-observation comparison","question":"In this fictional example, do observations from two time windows differ on an illustrative measurement?","comparison":"Compare fictional early and late observation windows using the same measurement definition.","first_check":"This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional field records","outcome":"illustrative measurement","keywords":["synthetic example","field observation"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional field observation comparison","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic field study used for interface testing","url":"https://example.org/topicforge/field-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two fictional observation windows and records one illustrative outcome.","basis":"Synthetic fixture for interface testing","context":"No experiment, participant, or published result is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"Fictional records were grouped into early and late observation windows.","locator":"Synthetic Methods"},"result":{"text":"An illustrative value appears here only to demonstrate result rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table 1","caption":"Illustrative table caption for the interface demo.","basis":"Synthetic fixture","url":"https://example.org/topicforge/field-fixture#table1"}],"review":false}}],"proposed":"Compare fictional early and late observation windows using the same measurement definition."}};</script>
+  <script>const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
 'use strict';
 // Only the explicit public query is sent to Europe PMC. This function never sees a case file.
 async function lookup(query,timeoutMs=30000){
@@ -615,15 +838,61 @@ const $=id=>document.getElementById(id);
 const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+// Decorative relief, drawn once from a mathematical surface. It uses no case data.
+function drawContours(canvas) {
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const {width,height}=canvas;
+  ctx.strokeStyle='rgba(114,145,150,.19)';
+  ctx.lineWidth=1;
+  for(let x=22;x<width;x+=66){
+    for(let y=18;y<height;y+=52){
+      ctx.beginPath();
+      ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);
+      ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();
+    }
+  }
+  function point(u,v) {
+    const peak=(x,y,spreadX,spreadY)=>Math.exp(-((u-x)**2/spreadX+(v-y)**2/spreadY));
+    const elevation=peak(.43,.57,.017,.05)*129+peak(.64,.48,.022,.08)*131+peak(.73,.72,.014,.027)*55;
+    return [18+u*689+v*150, 121+v*133-u*31-elevation];
+  }
+  const ink=ctx.createLinearGradient(0,0,width,0);
+  ink.addColorStop(0,'rgba(135,166,160,0)');
+  ink.addColorStop(.24,'rgba(152,178,163,.46)');
+  ink.addColorStop(.61,'rgba(247,188,134,.94)');
+  ink.addColorStop(1,'rgba(169,133,104,.12)');
+  ctx.lineWidth=1.35;
+  for(let row=0;row<=38;row++){
+    const v=row/38;
+    ctx.beginPath();
+    for(let col=0;col<=135;col++){
+      const [x,y]=point(col/135,v);
+      if(col===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=ink;ctx.stroke();
+    // Hide the backs of ridges behind each successive slice.
+    ctx.lineTo(width,height);ctx.lineTo(0,height);ctx.closePath();
+    ctx.fillStyle='#101419';ctx.fill();
+  }
+}
+drawContours($('contours'));
 function msg(text,err=false){$('msg').textContent=text;$('msg').className=err?'status error':'status';}
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b;}
 function dl(rows){const list=el('dl');for(const [k,v] of rows){list.append(el('dt',k),el('dd',v))}return list;}
+function emptyState(title, hint) {
+  const box=el('div',undefined,'empty');
+  const figure=el('span',undefined,'empty-figure');
+  figure.setAttribute('aria-hidden','true');
+  box.append(figure,el('h3',title),el('p',hint,'guide'));
+  return box;
+}
 function lineList(s){return s.split(/[\r\n,，]+/).map(x=>x.trim()).filter(Boolean);}
 function form(){return TopicForge.readCase(Object.fromEntries(fields.map(f=>[f,lists.includes(f)?lineList($(f).value):$(f).value])));}
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 function save(name,data){download(name,JSON.stringify(data,null,2),'application/json;charset=utf-8');}
-function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(el('p','生成后在这里查看研究问题、依据与待确认的条件。','guide'));msg('');}
+function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(emptyState('等待生成候选','填写案例资料或选择示例，然后点击「生成候选课题」。'));msg('');}
 function fill(c){for(const f of fields)$(f).value=lists.includes(f)?(c[f]||[]).join('\n'):(c[f]||'');invalidate();}
 function showLibrary(){$('libInfo').textContent='当前资料库共 '+(Array.isArray(library)?library.length:library.articles.length)+' 条。更换研究领域时可导入相应的资料卡。';}
 function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
@@ -696,6 +965,13 @@ function priorDetails(card) {
   });
   const edit=el('details');edit.append(el('summary','记录原文核读结论'));
   const paper=el('select'), relation=el('select');
+  function placeholder(text) {
+    const option=new Option(text,'',true,true);
+    option.hidden=true;
+    option.disabled=true;
+    return option;
+  }
+  relation.add(placeholder('请选择核读结论'));
   for(const x of ['已有研究直接检验','部分重叠，收窄问题','比较条件有差异','证据不足'])relation.add(new Option(x,x));
   function labeled(name,field){const node=el('label',name);node.append(field);return node;}
   const known=el('textarea'),remaining=el('textarea'),locator=el('input');
@@ -704,15 +980,15 @@ function priorDetails(card) {
   function resetEditor() {
     const r=card.prior_art, a=r.assessment;
     const available=r.retrieved?.length?r.retrieved:[...r.matches,...(r.leads||[])];
-    paper.replaceChildren(...available.map(m=>new Option(m.title,m.url)));
-    if(a)paper.value=a.url;
-    relation.value=a?.relation || '证据不足';known.value=a?.known || '';
+    paper.replaceChildren(placeholder('请选择论文'),...available.map(m=>new Option(m.title,m.url)));
+    paper.value=a?.url || '';
+    relation.value=a?.relation || '';known.value=a?.known || '';
     remaining.value=a?.remaining || '';locator.value=a?.locator || '';
     edit.hidden=!available.length;
   }
   const commit=button('应用到本次候选与讨论稿',()=>{
-    if(!paper.value||![known,remaining,locator].every(f=>f.value.trim())){
-      state.textContent='请选论文并填写已有工作、尚待验证的问题和原文位置。';return;
+    if(!paper.value||!relation.value||![known,remaining,locator].every(f=>f.value.trim())){
+      state.textContent='请选择论文和核读结论，并填写已有工作、尚待验证的问题和原文位置。';return;
     }
     update({...card.prior_art,assessment:{url:paper.value,relation:relation.value,known:known.value.trim(),
       remaining:remaining.value.trim(),locator:locator.value.trim(),origin:'本次阅读者填写'}});
@@ -753,10 +1029,11 @@ function loadSavedRun(snapshot,c,synthetic=false){
       locator:snapshot.prior_art.matches[0].locator,
       level:synthetic?'合成示例':
         /^Abstract/i.test(snapshot.prior_art.matches[0].locator)?'摘要摘录':'正文摘录'}]};
-  renderRun();$('output').querySelector('.prior-panel').open=true;
+  renderRun();
 }
 function choose(id,focus=true){
   const d=TopicForge.discuss(run,id);if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
+  for(const card of $('output').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);
   const box=$('paper');box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
   for(const r of d.evidence)box.append(ref(r));
   box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
@@ -769,9 +1046,14 @@ function generate(){
 }
 function renderRun(){
   const output=$('output');output.replaceChildren();
-  if(!run.candidates.length){output.append(el('p','现有资料与案例没有主题匹配。补充相关资料或核对主题词，再生成候选。'));}else{
-    output.append(el('p',run.entry+'入口 · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','meta'));
-    for(const c of run.candidates){const card=el('article',undefined,'card');const h=el('h3');h.append(el('b',c.id),document.createTextNode(c.title));card.append(h,el('div',c.kind,'meta'),el('p',c.question));
+  if(!run.candidates.length){output.append(emptyState('现有资料与案例没有主题匹配','补充相关资料或核对主题词，再生成候选。'));}else{
+    output.append(el('p',run.entry+' · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','run-info'));
+    for(const c of run.candidates){
+      const card=el('article',undefined,'card');
+      card.dataset.id=c.id;
+      const head=el('div',undefined,'card-head');
+      head.append(el('span',c.id,'card-id'),el('div',c.kind,'card-kind'),el('h3',c.title));
+      card.append(head,el('p',c.question,'question'));
       const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
       const act=el('div',undefined,'actions');act.append(button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
@@ -786,18 +1068,17 @@ $('example').onchange=()=>{
   if(['field','classification'].includes($('example').value)){ $('publicQuery').value='';$('searchState').textContent='';showSavedExample($('example').value==='classification');return; }
   library=TopicForge.readLibrary(initialLibrary);libraryRequest=null;showLibrary();
   $('publicQuery').value='';$('searchState').textContent='';
-  fill($('example').value===''?{}:exampleCases[Number($('example').value)]);
+  const example=exampleCases[$('example').value];
+  fill(example || {});
+  if(!example)$('example').value='';
 };
 async function readFile(e,apply){const f=e.target.files[0];if(!f)return;const state=revision;
   try{if(f.size>5000000)throw Error('请选择小于 5 MB 的 JSON 文件');const x=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(state!==revision)return;apply(x);}catch(x){msg(x.message,true);}finally{e.target.value='';}}
 $('caseFile').onchange=e=>readFile(e,x=>{fill(TopicForge.readCase(x));$('example').value='';msg('案例已导入。');});
 $('libFile').onchange=e=>readFile(e,x=>{if(Array.isArray(x)){library=TopicForge.readLibrary(x);}else{screenAbstracts(exampleCases[0],x);library=x;}libraryRequest=null;invalidate();showLibrary();msg('资料库已替换。');});
-$('example').add(new Option('滴灌与喷灌 · 查看两组对照筛选','comparison'));
-if(location.hash==='#comparison'){
-  $('example').value='comparison';showComparisonExample();
-}else{
-  $('example').value='0';fill(exampleCases[0]);showLibrary();generate();
-}
+$('example').value='';
+fill({});
+showLibrary();
 
 $('searchPublic').onclick=async()=>{
   const clicked=$('searchPublic'),query=$('publicQuery').value.trim(),token=revision,started=performance.now();
@@ -810,4 +1091,6 @@ $('searchPublic').onclick=async()=>{
   }catch(e){$('searchState').textContent='检索未完成，当前资料库仍可用。'+e.message;}
   finally{clicked.disabled=false;}
 };
-</script></body></html>
+</script>
+</body>
+</html>

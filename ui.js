@@ -3,15 +3,61 @@ const $=id=>document.getElementById(id);
 const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+// Decorative relief, drawn once from a mathematical surface. It uses no case data.
+function drawContours(canvas) {
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  const {width,height}=canvas;
+  ctx.strokeStyle='rgba(114,145,150,.19)';
+  ctx.lineWidth=1;
+  for(let x=22;x<width;x+=66){
+    for(let y=18;y<height;y+=52){
+      ctx.beginPath();
+      ctx.moveTo(x-3,y);ctx.lineTo(x+3,y);
+      ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.stroke();
+    }
+  }
+  function point(u,v) {
+    const peak=(x,y,spreadX,spreadY)=>Math.exp(-((u-x)**2/spreadX+(v-y)**2/spreadY));
+    const elevation=peak(.43,.57,.017,.05)*129+peak(.64,.48,.022,.08)*131+peak(.73,.72,.014,.027)*55;
+    return [18+u*689+v*150, 121+v*133-u*31-elevation];
+  }
+  const ink=ctx.createLinearGradient(0,0,width,0);
+  ink.addColorStop(0,'rgba(135,166,160,0)');
+  ink.addColorStop(.24,'rgba(152,178,163,.46)');
+  ink.addColorStop(.61,'rgba(247,188,134,.94)');
+  ink.addColorStop(1,'rgba(169,133,104,.12)');
+  ctx.lineWidth=1.35;
+  for(let row=0;row<=38;row++){
+    const v=row/38;
+    ctx.beginPath();
+    for(let col=0;col<=135;col++){
+      const [x,y]=point(col/135,v);
+      if(col===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=ink;ctx.stroke();
+    // Hide the backs of ridges behind each successive slice.
+    ctx.lineTo(width,height);ctx.lineTo(0,height);ctx.closePath();
+    ctx.fillStyle='#101419';ctx.fill();
+  }
+}
+drawContours($('contours'));
 function msg(text,err=false){$('msg').textContent=text;$('msg').className=err?'status error':'status';}
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b;}
 function dl(rows){const list=el('dl');for(const [k,v] of rows){list.append(el('dt',k),el('dd',v))}return list;}
+function emptyState(title, hint) {
+  const box=el('div',undefined,'empty');
+  const figure=el('span',undefined,'empty-figure');
+  figure.setAttribute('aria-hidden','true');
+  box.append(figure,el('h3',title),el('p',hint,'guide'));
+  return box;
+}
 function lineList(s){return s.split(/[\r\n,，]+/).map(x=>x.trim()).filter(Boolean);}
 function form(){return TopicForge.readCase(Object.fromEntries(fields.map(f=>[f,lists.includes(f)?lineList($(f).value):$(f).value])));}
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 function save(name,data){download(name,JSON.stringify(data,null,2),'application/json;charset=utf-8');}
-function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(el('p','生成后在这里查看研究问题、依据与待确认的条件。','guide'));msg('');}
+function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(emptyState('等待生成候选','填写案例资料或选择示例，然后点击「生成候选课题」。'));msg('');}
 function fill(c){for(const f of fields)$(f).value=lists.includes(f)?(c[f]||[]).join('\n'):(c[f]||'');invalidate();}
 function showLibrary(){$('libInfo').textContent='当前资料库共 '+(Array.isArray(library)?library.length:library.articles.length)+' 条。更换研究领域时可导入相应的资料卡。';}
 function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
@@ -84,6 +130,13 @@ function priorDetails(card) {
   });
   const edit=el('details');edit.append(el('summary','记录原文核读结论'));
   const paper=el('select'), relation=el('select');
+  function placeholder(text) {
+    const option=new Option(text,'',true,true);
+    option.hidden=true;
+    option.disabled=true;
+    return option;
+  }
+  relation.add(placeholder('请选择核读结论'));
   for(const x of ['已有研究直接检验','部分重叠，收窄问题','比较条件有差异','证据不足'])relation.add(new Option(x,x));
   function labeled(name,field){const node=el('label',name);node.append(field);return node;}
   const known=el('textarea'),remaining=el('textarea'),locator=el('input');
@@ -92,15 +145,15 @@ function priorDetails(card) {
   function resetEditor() {
     const r=card.prior_art, a=r.assessment;
     const available=r.retrieved?.length?r.retrieved:[...r.matches,...(r.leads||[])];
-    paper.replaceChildren(...available.map(m=>new Option(m.title,m.url)));
-    if(a)paper.value=a.url;
-    relation.value=a?.relation || '证据不足';known.value=a?.known || '';
+    paper.replaceChildren(placeholder('请选择论文'),...available.map(m=>new Option(m.title,m.url)));
+    paper.value=a?.url || '';
+    relation.value=a?.relation || '';known.value=a?.known || '';
     remaining.value=a?.remaining || '';locator.value=a?.locator || '';
     edit.hidden=!available.length;
   }
   const commit=button('应用到本次候选与讨论稿',()=>{
-    if(!paper.value||![known,remaining,locator].every(f=>f.value.trim())){
-      state.textContent='请选论文并填写已有工作、尚待验证的问题和原文位置。';return;
+    if(!paper.value||!relation.value||![known,remaining,locator].every(f=>f.value.trim())){
+      state.textContent='请选择论文和核读结论，并填写已有工作、尚待验证的问题和原文位置。';return;
     }
     update({...card.prior_art,assessment:{url:paper.value,relation:relation.value,known:known.value.trim(),
       remaining:remaining.value.trim(),locator:locator.value.trim(),origin:'本次阅读者填写'}});
@@ -141,10 +194,11 @@ function loadSavedRun(snapshot,c,synthetic=false){
       locator:snapshot.prior_art.matches[0].locator,
       level:synthetic?'合成示例':
         /^Abstract/i.test(snapshot.prior_art.matches[0].locator)?'摘要摘录':'正文摘录'}]};
-  renderRun();$('output').querySelector('.prior-panel').open=true;
+  renderRun();
 }
 function choose(id,focus=true){
   const d=TopicForge.discuss(run,id);if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
+  for(const card of $('output').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);
   const box=$('paper');box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
   for(const r of d.evidence)box.append(ref(r));
   box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
@@ -157,9 +211,14 @@ function generate(){
 }
 function renderRun(){
   const output=$('output');output.replaceChildren();
-  if(!run.candidates.length){output.append(el('p','现有资料与案例没有主题匹配。补充相关资料或核对主题词，再生成候选。'));}else{
-    output.append(el('p',run.entry+'入口 · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','meta'));
-    for(const c of run.candidates){const card=el('article',undefined,'card');const h=el('h3');h.append(el('b',c.id),document.createTextNode(c.title));card.append(h,el('div',c.kind,'meta'),el('p',c.question));
+  if(!run.candidates.length){output.append(emptyState('现有资料与案例没有主题匹配','补充相关资料或核对主题词，再生成候选。'));}else{
+    output.append(el('p',run.entry+' · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','run-info'));
+    for(const c of run.candidates){
+      const card=el('article',undefined,'card');
+      card.dataset.id=c.id;
+      const head=el('div',undefined,'card-head');
+      head.append(el('span',c.id,'card-id'),el('div',c.kind,'card-kind'),el('h3',c.title));
+      card.append(head,el('p',c.question,'question'));
       const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
       const act=el('div',undefined,'actions');act.append(button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
@@ -174,18 +233,17 @@ $('example').onchange=()=>{
   if(['field','classification'].includes($('example').value)){ $('publicQuery').value='';$('searchState').textContent='';showSavedExample($('example').value==='classification');return; }
   library=TopicForge.readLibrary(initialLibrary);libraryRequest=null;showLibrary();
   $('publicQuery').value='';$('searchState').textContent='';
-  fill($('example').value===''?{}:exampleCases[Number($('example').value)]);
+  const example=exampleCases[$('example').value];
+  fill(example || {});
+  if(!example)$('example').value='';
 };
 async function readFile(e,apply){const f=e.target.files[0];if(!f)return;const state=revision;
   try{if(f.size>5000000)throw Error('请选择小于 5 MB 的 JSON 文件');const x=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(state!==revision)return;apply(x);}catch(x){msg(x.message,true);}finally{e.target.value='';}}
 $('caseFile').onchange=e=>readFile(e,x=>{fill(TopicForge.readCase(x));$('example').value='';msg('案例已导入。');});
 $('libFile').onchange=e=>readFile(e,x=>{if(Array.isArray(x)){library=TopicForge.readLibrary(x);}else{screenAbstracts(exampleCases[0],x);library=x;}libraryRequest=null;invalidate();showLibrary();msg('资料库已替换。');});
-$('example').add(new Option('滴灌与喷灌 · 查看两组对照筛选','comparison'));
-if(location.hash==='#comparison'){
-  $('example').value='comparison';showComparisonExample();
-}else{
-  $('example').value='0';fill(exampleCases[0]);showLibrary();generate();
-}
+$('example').value='';
+fill({});
+showLibrary();
 
 $('searchPublic').onclick=async()=>{
   const clicked=$('searchPublic'),query=$('publicQuery').value.trim(),token=revision,started=performance.now();

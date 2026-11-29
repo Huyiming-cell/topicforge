@@ -14,7 +14,7 @@ Requirements: Node.js 22 or newer. No npm packages are required.
 node build.js
 ```
 
-Open `index.html` in a browser. Choose a built-in example or import a case JSON file, review the generated candidate and its evidence, then save a discussion memo or the full run record. Two saved interface examples are identified as synthetic fixtures. The literature-comparison example links to its public source.
+Open `index.html` in a browser. The workbench starts with an empty case. Enter your own information, select an example, or import a case JSON file. Generate candidates, expand their evidence, and export a discussion memo. Two saved examples demonstrate the interface using synthetic records. The irrigation example links to a published study.
 
 ## Try the command line
 
@@ -98,7 +98,7 @@ The project is released under the MIT License. Sample literature cards include s
 node build.js
 ```
 
-用浏览器打开 `index.html`。选择内置案例或导入案例 JSON，查看候选和对应依据，再导出讨论稿或完整运行记录。两份已保存的界面示例会明确标注为合成数据。文献对照示例保留公开来源链接。
+用浏览器打开 `index.html`，从空白案例开始。可直接填写条件、选择示例或导入案例 JSON。生成课题后，点开卡片查看依据，选择一个方向即可导出讨论稿。两份合成示例演示核读流程，滴灌与喷灌示例附有论文原文链接。
 
 ## 运行命令行
 
