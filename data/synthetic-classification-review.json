@@ -1,0 +1,58 @@
+{
+  "topic": {
+    "title": "Synthetic classification comparison",
+    "question": "In this fictional example, how do two evaluation splits affect an illustrative classification metric?",
+    "comparison": "Compare random and group-separated evaluation splits using the same fictional dataset.",
+    "first_check": "This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.",
+    "context": "fictional classification records",
+    "outcome": "illustrative classification metric",
+    "keywords": ["synthetic example", "classification"],
+    "capabilities": ["sample records"],
+    "constraints": ["interface demonstration"]
+  },
+  "prior_art": {
+    "scope": "Synthetic interface fixture",
+    "query": "fictional classification evaluation split",
+    "fetched_at": null,
+    "screened": 1,
+    "status": "Synthetic demonstration data",
+    "matches": [
+      {
+        "title": "Synthetic classification study used for interface testing",
+        "url": "https://example.org/topicforge/classification-fixture",
+        "doi": null,
+        "locator": "Synthetic Methods",
+        "excerpt": "This synthetic example compares two evaluation splits and records an illustrative classification metric.",
+        "basis": "Synthetic fixture for interface testing",
+        "context": "No real dataset, model result, or published finding is represented by this record.",
+        "full_text_status": "Synthetic fixture only",
+        "locations": {
+          "comparison": {
+            "text": "The synthetic experiment compares random and group-separated splits.",
+            "locator": "Synthetic Methods"
+          },
+          "result": {
+            "text": "The illustrative metric is included only to demonstrate evidence rendering.",
+            "locator": "Synthetic Results"
+          },
+          "displays": [
+            {
+              "label": "Synthetic Table A",
+              "caption": "Illustrative random-split results.",
+              "basis": "Synthetic fixture",
+              "url": "https://example.org/topicforge/classification-fixture#table-a"
+            },
+            {
+              "label": "Synthetic Table B",
+              "caption": "Illustrative group-split results.",
+              "basis": "Synthetic fixture",
+              "url": "https://example.org/topicforge/classification-fixture#table-b"
+            }
+          ],
+          "review": false
+        }
+      }
+    ],
+    "proposed": "Compare random and group-separated evaluation splits using the same fictional dataset."
+  }
+}

@@ -1,0 +1,813 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk; base-uri 'none'; form-action 'none'"><title>TopicForge · 课题工作台</title><style>
+:root{color-scheme:light;--ink:#172f31;--muted:#465f60;--teal:#146655;--line:#bfcfc4;--paper:#fffefa;--base:#f0f1eb;--sans:"Source Sans 3","Microsoft YaHei","PingFang SC",sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:15px/1.72 var(--sans)}header,main,footer{max-width:1160px;margin:auto;width:calc(100% - 60px)}header{display:flex;align-items:center;gap:18px;padding:18px 0;border-bottom:1px solid #9bad9f}header strong{font:700 27px Georgia,serif;letter-spacing:-1px}header span,footer,.meta{color:var(--muted);font-size:13px}main{padding:27px 0 40px}h1,h2,h3,p{margin-top:0}h1{font:600 clamp(28px,4vw,42px)/1.3 Georgia,SimSun,serif;margin-bottom:7px}h2{font-size:21px}h3{font-size:16px}p{margin-bottom:10px}.grid{margin-top:18px;display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.3fr);gap:24px;align-items:start}.panel{background:var(--paper);padding:22px;border:1px solid var(--line);min-width:0}label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}input,textarea,select,button{font:inherit}input:not([type=file]),textarea,select{padding:7px 9px;width:100%;border:1px solid #a7b7ab;color:var(--ink);background:white;border-radius:3px}textarea{resize:vertical}button,.files{border:1px solid var(--line);background:var(--paper);color:var(--teal);cursor:pointer;border-radius:3px;font-weight:600;padding:6px 12px;font-size:14px}button:hover,.files:hover{border-color:var(--teal)}button.primary{background:var(--teal);color:white;border-color:var(--teal)}button:focus-visible,a:focus-visible{outline:3px solid #a57425;outline-offset:2px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}.card{padding:16px 0;border-top:1px solid var(--line)}.card p,dd{overflow-wrap:anywhere}.card h3{margin:2px 0 5px}.card h3 b{color:var(--teal);font:italic 23px Georgia,serif;padding-right:8px}details{margin-top:10px}summary{cursor:pointer;color:var(--teal)}dt{font-weight:600;color:var(--muted);font-size:13px;margin-top:9px}dd{margin:1px 0 8px}.paper{margin-top:24px;max-width:880px}.paper blockquote{margin:12px 0;background:#eef4ee;border-left:3px solid var(--teal);padding:12px 16px}.status{margin:11px 0;color:var(--teal)}.status.error{color:#973621}.files{display:inline-flex;align-items:center;margin:0;position:relative}.files input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}.files:focus-within{outline:2px solid #a57425}a{color:var(--teal)}footer{border-top:1px solid var(--line);padding:14px 0 26px}.guide{color:var(--muted)}[hidden]{display:none!important}ul{padding-left:1.4em}@media(max-width:750px){header,main,footer{width:calc(100% - 28px)}.grid{display:block}.panel{padding:17px;margin-top:14px}}@media print{header,.grid,.actions,.guide,footer,#msg,.status,.intro{display:none!important}main,.paper{width:100%;max-width:none;padding:0;border:0}body{background:white}a{color:inherit}.paper h2{margin-top:12px}}
+</style></head><body><header><strong>TopicForge</strong><span>本地研究工作台</span></header><main><div class="intro"><h1>从实验室条件到候选课题</h1><p class="guide">填写案例或载入示例，在本机按规则生成候选。可查找相近论文并记录核读结论，再把选中的方向导出为导师讨论稿。</p></div>
+<div class="grid"><section class="panel"><h2>案例资料</h2><label for="example">示例或新案例</label><select id="example"><option value="">新案例</option><option value="0">环境监测 · 湿度与颗粒物测量</option><option value="1">运动测量 · 日常活动计步</option><option value="field">合成案例 · 野外观察比较</option><option value="classification">合成案例 · 分类方法定位</option></select><div class="actions"><label class="files">导入案例 JSON<input type="file" id="caseFile" accept=".json"></label><label class="files">替换资料库 JSON<input type="file" id="libFile" accept=".json"></label></div><p id="libInfo" class="meta"></p><details><summary>为新主题查找公开文献</summary><label for="publicQuery">发送到 Europe PMC 的公开检索词</label><input id="publicQuery" placeholder="例如 optical character recognition AND document" maxlength="400"><p class="meta">点下方按钮后仅发送此栏内容。获取最多六条摘要，建议在案例主题词中加入相应英文术语。</p><button type="button" id="searchPublic">检索并使用摘要</button><p id="searchState" class="meta" role="status"></p></details>
+<form id="intake"><label for="title">案例名称</label><input required id="title"><label for="context">研究对象或情境</label><input required id="context"><label for="outcome">希望观察什么</label><input required id="outcome"><label for="seed">已有想法（可留空）</label><textarea id="seed" rows="2"></textarea><label for="keywords">主题词（每行一个，或用逗号分隔）</label><textarea required id="keywords" rows="2"></textarea><label for="capabilities">已具备的条件（每行一项）</label><textarea id="capabilities" rows="2"></textarea><label for="constraints">资源限制（每行一项）</label><textarea id="constraints" rows="2"></textarea><div class="actions"><button class="primary" type="submit">生成候选课题</button><button type="button" id="exportCase">保存案例</button></div></form></section>
+<section class="panel" id="results"><h2>候选课题</h2><div id="output"></div></section></div><p id="msg" role="status" aria-live="polite" class="status"></p><section id="paper" class="panel paper" hidden tabindex="-1"></section></main><footer>本地原型 · 资料作者的观察与程序提出的假设分别列出。示例实验室条件为虚构输入。</footer>
+<script>'use strict';
+
+// Match the locally specified contrast against the authors' own study description.
+const ComparisonScreen = (() => {
+  const keys = ['a', 'b', 'outcome'];
+  function normalize(text) {
+    return text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'')
+      .replace(/[-‐‑‒–—]/gu,' ').replace(/\s+/g,' ').trim();
+  }
+  function validate(raw) {
+    if(raw==null)return null;
+    const groups={};
+    for(const key of keys){
+      const list=raw[key];
+      if(!Array.isArray(list)||!list.length||list.length>16||
+        list.some(term=>typeof term!=='string'||!term.trim()||term.trim().length>100))
+        throw Error('比较条件 A、条件 B、观察指标均需填写，每栏可设 1–16 个词，每词最多 100 字。');
+      groups[key]=[...new Set(list.map(t=>t.trim()))];
+    }
+    const first=new Set(groups.a.map(normalize));
+    if(groups.b.some(t=>first.has(normalize(t))))throw Error('两个条件不能使用相同的同义词。');
+    return groups;
+  }
+  function spans(line,aliases) {
+    const found=[];
+    for(const alias of aliases){
+      const term=normalize(alias);
+      if(!term)continue;
+      for(let i=line.indexOf(term);i>=0;i=line.indexOf(term,i+term.length)){
+        const end=i+term.length;
+        if(/^[a-z0-9]/.test(term)&&/[a-z0-9]/.test(line[i-1]||' '))continue;
+        if(/[a-z0-9]$/.test(term)&&/[a-z0-9]/.test(line[end]||' '))continue;
+        found.push({i,end,alias});
+      }
+    }
+    return found;
+  }
+  const design=/\b(compar\w*|random\w*|assigned|allocat\w*|conditions?|groups?|cross ?over|treatments?|trials?|protocols?|each|both|two|alternat\w*)\b|比较|对照|分别|随机|交叉/;
+  const effect=/\b(reduc\w*|increas\w*|decreas\w*|improv\w*|higher|highest|lower|lowest|fewer|greater|more|less|differ\w*|similar|unchanged|no (effect|benefit)|outperform\w*|surpass\w*)\b|降低|增加|减少|差异|相似/;
+  function paired(line,a,b) {
+    for(const x of a)for(const y of b){
+      const [l,r]=x.i<=y.i?[x,y]:[y,x];
+      if(l.end>r.i||r.i-l.end>220)continue;
+      const middle=line.slice(l.end,r.i);
+      if(/\b(plus|combined with|in combination with|together with)\b/.test(middle))continue;
+      if(/\b(vs|versus|than|compared (?:with|to)|relative to|instead of|rather than|whereas|or|surpassing|outperforming)\b|相比|相较/.test(middle))return true;
+      if(design.test(line)&&(/\b(and|with|against)\b|[,，、]|与|和|及/.test(middle))&&
+        !/\b(combin\w*|coadminister\w*|mixture)\b/.test(line))return true;
+    }
+    return false;
+  }
+  // Recover a shared noun in phrases such as "short versus long exposure".
+  // Only expand when both complete phrases were supplied by the reader.
+  function expandSharedNoun(line,groups) {
+    for(const a of groups.a)for(const b of groups.b){
+      const left=normalize(a).split(' '),right=normalize(b).split(' ');
+      const common=[];
+      while(left.length>1 && right.length>1 && left.at(-1)===right.at(-1)){
+        common.unshift(left.pop());
+        right.pop();
+      }
+      if(!common.length)continue;
+      for(const [first,second] of [[left,right],[right,left]])for(const join of [' versus ',' vs ',' vs. ',' and ']){
+        const prefix=first.join(' '),other=second.concat(common).join(' ');
+        const short=prefix+join+other;
+        if(spans(line,[short]).length)line=line.replaceAll(short,prefix+' '+common.join(' ')+join+other);
+      }
+    }
+    return line;
+  }
+  function eligible(entry) {
+    if(/introduct|background|discussion|conclusion|references|related work|review of|hypothes|limitations/i.test(entry.locator))return false;
+    if(!/abstract|method|material|result|finding|experiment|design|protocol|analysis|procedure|treatment|participant|outcome|统计|方法|结果/i.test(entry.locator))return false;
+    return !/et al\.|previous (?:work|studies|research)|has been shown|studies (?:have |suggest)|we hypothesi|future stud|will (?:compare|measure|assess|be)|not (?:measured|compared|assessed)|did not (?:compare|measure|assess)/i.test(entry.text);
+  }
+  function evaluate(source,groups) {
+    const reason=(tier,note)=>({tier,note,comparison:null,result:null});
+    if(source.is_review || /systematic review|meta.analysis|scoping review|narrative review|systematic literature review/i.test(source.title))
+      return reason('background','题名或文献索引含综述标记，可追查所引研究');
+    if(/\b(editorial|study protocol|protocol for|protocol of)\b/i.test(source.title))
+      return reason('background','研究方案或评论');
+    const segments=text=>text.split(/(?<=[.!?])\s+|(?<=[a-z]\.)(?=[A-Z][a-z])|(?<=[。！？])/u).filter(Boolean);
+    const abstract=source.abstract_sections?.length?source.abstract_sections:
+      segments(String(source.abstract||'')).map(text=>({text,locator:'Abstract'}));
+    let comparison=null,result=null,best=-1,hasPair=false;
+    const evidence=[...abstract,...(source.passages||[])].flatMap(e=>{
+      const parts=segments(e.text);
+      return parts.map((text,i)=>({...e,text,context:parts[i+1]||e.context}));
+    });
+    for(const e of evidence){
+      if(!eligible(e)||e.text.length>1000)continue;
+      const windows=[e.text];
+      if(e.context&&e.text.length+e.context.length<=1000&&eligible({locator:e.locator,text:e.context}) &&
+        /\b(measured|recorded|assessed|outcomes? (?:were|included))\b/i.test(e.context) &&
+        !/\b(another|different|separate|other) (cohort|group|experiment|study)/i.test(e.context))windows.push(e.text+' '+e.context);
+      for(const [j,text] of windows.entries()){
+        const line=expandSharedNoun(normalize(text),groups);
+        const a=spans(line,groups.a), b=spans(line,groups.b);
+        if(!paired(line,a,b))continue;
+        // A second sentence may supply the outcome. Keep the contrast in one sentence.
+        if(j && !paired(normalize(e.text),spans(normalize(e.text),groups.a),spans(normalize(e.text),groups.b)))continue;
+        hasPair=true;
+        if(!spans(line,groups.outcome).length)continue;
+        const anchored={text,locator:e.locator};
+        const resultSentence=!j && effect.test(line) && !/\b(aim|objective|would|hypothes\w*|whether)\b/.test(line) &&
+          !/method|design|protocol/i.test(e.locator);
+        const score=(resultSentence?4:0)+(/method|result/i.test(e.locator)?2:0)-j;
+        if(score>best){best=score;comparison=anchored;}
+        if(resultSentence && !result)result=anchored;
+      }
+    }
+    if(!comparison)return reason('unconfirmed',hasPair?'找到两组，附近未定位指定指标':'未定位明确区分两组的研究段落');
+    return {tier:'priority',note:result?'同一比较句出现两组、指标及结果措辞':'两组与指标已定位，结果方向待核读',comparison,result};
+  }
+  // A weaker lead uses only the title and abstract. Preserve the separate
+  // passages so mentions in different sentences cannot become a comparison.
+  function readingLead(source, groups) {
+    const entries = [{text:source.title, locator:'Title'}, ...(source.abstract_sections?.length
+      ? source.abstract_sections
+      : String(source.abstract || '').split(/(?<=[.!?])\s+|(?<=[。！？])/u)
+        .map(text => ({text, locator:'Abstract'})))].filter(entry => entry.text?.trim());
+    const hits = entries.map(entry => {
+      const line = normalize(entry.text);
+      const hit = Object.fromEntries(keys.map(key => [key, spans(line, groups[key])]));
+      const outside = (own, other) => own.filter(x =>
+        !other.some(y => y.i <= x.i && x.end <= y.end));
+      return {a:outside(hit.a,hit.b), b:outside(hit.b,hit.a), outcome:hit.outcome};
+    });
+    const evidence = new Set();
+    for (const key of keys) {
+      const index = hits.findIndex(hit => hit[key].length);
+      if (index < 0) return null;
+      evidence.add(index);
+    }
+    return [...evidence].sort((a,b) => a-b).map(i => entries[i]);
+  }
+  return {validate,evaluate,readingLead};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports=ComparisonScreen;
+
+'use strict';
+
+// Local ranking only. A source match is a lead, never a novelty determination.
+const PriorArt = (() => {
+  const checker=typeof module!=='undefined' && module.exports?require('./comparison-screen.js'):ComparisonScreen;
+  const stop = new Set('and or not the for with from this that study studies analyses analysis data method methods based'.split(' '));
+  const commonChinese = new Set(['研究','是否','观察','比较','条件','不同','可以','相关','变化','结果','之间','数据','资料','记录','差异']);
+  function words(text) {
+    const runs = String(text || '').normalize('NFKC').toLowerCase().match(/[a-z\d]+(?:[.-][a-z\d]+)*|[\p{Script=Han}]+/gu) || [];
+    const tokens = new Set();
+    for (const run of runs) {
+      if (/^[a-z\d]/.test(run)) {
+        if (run.length >= 2 && !stop.has(run)) tokens.add(run);
+      } else {
+        for (let i=0; i+1<run.length; i++) {
+          const pair = run.slice(i,i+2);
+          if (!commonChinese.has(pair)) tokens.add(pair);
+        }
+      }
+    }
+    return tokens;
+  }
+  function passageScore(text, terms) {
+    const normalized = text.normalize('NFKC').toLowerCase();
+    const present = words(text);
+    let score = 0;
+    for (const t of terms) {
+      if (present.has(t) || (t.includes(' ') && normalized.includes(t))) score++;
+    }
+    return score;
+  }
+  function sentences(text) {
+    return String(text || '').split(/(?<=[.!?])\s+|(?<=[。！？])/u).map(s=>s.trim()).filter(Boolean);
+  }
+  const methodCue=/\b(compar(?:ed|ing|ison)|versus|vs\.|randomi[sz]ed|assigned|cross[- ]over|crossed|control group|between|relative to|regress(?:ed|ion)|tested|measured|evaluated)\b/i;
+  const resultCue=/\b(higher|lower|fewer|greater|better|worse|similar|differ(?:ed|ence)?|reduc(?:ed|tion)|decreas(?:ed|e)|increas(?:ed|e)|improv(?:ed|ement)|correlat(?:ed|ion)|no (?:effect|benefit)|outperform\w*)\b/i;
+  function locate(source,terms,fit) {
+    const abstract=source.abstract_sections?.length?source.abstract_sections:
+      sentences(source.abstract).map(text=>({text,locator:'Abstract'}));
+    const evidence={comparison:null,result:null,displays:[],review:!!source.is_review}, scores={comparison:-1,result:-1};
+    for(const entry of [...source.passages||[], ...abstract]) {
+      const {text,locator}=entry;
+      if(/introduction|background|references|related work|limitations/i.test(locator) ||
+        /\b(previous (?:work|studies)|prior studies|et al\.|we hypothesi[sz]|we expect|future work|will (?:be|compare|test))\b/i.test(text))continue;
+      const overlap=passageScore(text,terms);
+      if(!overlap)continue;
+      const methods=/method|experiment.*design|protocol|procedure|study design|statistical analys/i.test(locator);
+      const results=/result|finding|outcome/i.test(locator);
+      const abs=locator==='Abstract';
+      const compare=methodCue.test(text), effect=resultCue.test(text);
+      const quantified=/\d\s*(?:%|±)|\b(?:p|r)\s*[=<>]|\d\.\d/.test(text);
+      const own=/\bwe (?:found|observed|showed|demonstrated)\b/i.test(text);
+      const roles=[];
+      const design=/\b(we (?:random|rotat|assign|compar|measur|test|evaluat)|(?:participants|runners|subjects|turbines|groups) (?:were|completed)|randomly (?:assigned|divided)|two (?:paradigms|conditions|groups)|randomi[sz]ed cross|in a cross[- ]over)\w*/i.test(text);
+      if((compare || design) && (methods || (abs && design)))roles.push(['comparison',methods?3:1]);
+      if(effect && (results || (abs && (quantified || own)) || (own && !methods)))
+        roles.push(['result',(results?3:0)+(quantified?2:0)]);
+      for(const [role,bonus] of roles){
+        const score=overlap*2+bonus+(compare&&effect?1:0);
+        if(score>scores[role] && text.length<=850){
+          scores[role]=score;evidence[role]={text,locator};
+        }
+      }
+    }
+    if(fit){evidence.comparison=fit.comparison;evidence.result=fit.result;}
+    const chosen=[evidence.comparison,evidence.result].filter(Boolean).map(p=>p.text).join(' ');
+    const resultSection=(source.passages||[]).filter(p=>p.locator===evidence.result?.locator).map(p=>p.text).join(' ');
+    const displays=(source.displays||[]).map(item=>{
+      const label=item.label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      const reference=new RegExp('(?:^|\\W)'+label+'(?=\\W|$)','i');
+      const cited=reference.test(chosen), related=reference.test(resultSection);
+      return {item,score:passageScore(item.caption,terms)+(cited?100:related?15:0),cited,related};
+    }).filter(d=>d.score>0).sort((a,b)=>b.score-a.score);
+    evidence.displays=displays.slice(0,3).map(({item,cited,related})=>({
+      label:item.label,caption:item.caption,basis:cited?'摘句引用':related?'结果所在章节引用':'图表题注词项匹配',
+      url:/^PMC\d+$/.test(source.pmcid||'') && item.id?
+        'https://pmc.ncbi.nlm.nih.gov/articles/'+source.pmcid+'/#'+encodeURIComponent(item.id):source.url
+    }));
+    return evidence;
+  }
+  function rank(card, sources, {scope='本次资料库',query='',fetched_at=null}={}) {
+    const localTerms = words([card.title,card.question,card.comparison || card.contrast].join(' '));
+    const queryTerms = words(query);
+    for (const m of query.matchAll(/"([^"]{2,100})"/g)) queryTerms.add(m[1].toLowerCase());
+    const terms = new Set([...localTerms,...queryTerms]);
+    const groups=checker.validate(card.groups);
+    const screening=[];
+    const leads=[];
+    const docs = sources.map(source=>{
+      const fit=groups?checker.evaluate(source,groups):null;
+      if(fit)screening.push({url:source.url,tier:fit.tier,note:fit.note});
+      if(fit && fit.tier!=='priority'){
+        const passages=checker.readingLead(source,groups);
+        if(passages)leads.push({title:source.title,url:source.url,doi:source.doi||null,note:fit.note,passages});
+      }
+      const sections = source.passages || [];
+      const content = source.abstract || source.finding || '';
+      const entries = [
+        ...sections.map(p=>({text:p.text,locator:p.locator,context:p.context})),
+        ...sentences(content).map(text=>({text,locator:source.locator || 'Abstract'}))
+      ];
+      const titleScore = passageScore(source.title,terms);
+      let best=null, bestScore=-1;
+      for (const entry of entries) {
+        const value=passageScore(entry.text,terms);
+        if (value>bestScore) {best=entry;bestScore=value;}
+      }
+      const referenced=(card.refs || []).includes(source.id);
+      if(fit?.comparison)best=fit.comparison;
+      return {source,best,score:2*titleScore+Math.max(bestScore,0),referenced,fit};
+    }).filter(d=>d.best && (groups?d.fit.tier==='priority':d.score>0 || d.referenced));
+    docs.sort((a,b)=>Number(!!b.fit?.result)-Number(!!a.fit?.result)||b.score-a.score || Number(b.referenced)-Number(a.referenced));
+    const seen=new Set();
+    const matches=[];
+    for (const {source,best,score,referenced,fit} of docs) {
+      const key=(source.doi || source.url).toLowerCase();
+      if(seen.has(key)) continue;
+      seen.add(key);
+      matches.push({title:source.title,url:source.url,doi:source.doi || null,locator:best.locator,
+        excerpt:fit?best.text:best.text.slice(0,550),basis:fit?fit.note:score?'文本词项匹配':(referenced?'候选引用':''),
+        context:best.context || '',
+        full_text_status:source.full_text_status || null,
+        ...(source.abstract?{locations:locate(source,terms,fit)}:{})});
+      if(matches.length===3)break;
+    }
+    const reading=leads.filter(p=>{
+      const key=(p.doi||p.url).toLowerCase();
+      if(seen.has(key))return false;
+      seen.add(key);
+      return true;
+    }).slice(0,3);
+    return {scope,query,fetched_at,screened:sources.length,...(groups?{groups,screening,leads:reading}:{}),
+      status:groups?(matches.length?'优先核读对照线索':'未定位符合条件的比较'):matches.length?'待核读相近研究':'未找到可对照资料',
+      matches,proposed:card.comparison || card.contrast || card.question};
+  }
+  function rows(report) {
+    const lines=[['查找范围',report.scope+' · '+report.screened+' 条'+(report.query?' · '+report.query:'')]];
+    if(report.fetched_at) lines.push(['检索时间',report.fetched_at]);
+    if(report.groups)lines.push(['条件 A',report.groups.a.join(' / ')],['条件 B',report.groups.b.join(' / ')],['观察指标',report.groups.outcome.join(' / ')]);
+    if(!report.matches.length)lines.push(['核读进度',(report.groups?'本次可读材料未定位同时符合两组和指标的比较':'未找到可对照资料')+'，新颖性待查。']);
+    for (const [i,m] of report.matches.entries()) {
+        lines.push([(report.groups?'优先核读 ':'相近资料 ')+(i+1),m.title],['资料中的依据 · '+m.locator,m.excerpt]);
+        if(report.groups&&m.basis)lines.push(['入选原因',m.basis]);
+      if(m.context)lines.push(['同段下文',m.context]);
+      if(m.locations){
+        if(m.locations.review)lines.push(['研究类型','综述或荟萃分析；确认原始比较需核对所引研究。']);
+        for(const [role,label] of [['comparison','方法与比较线索'],['result','结果线索']]){
+          const entry=m.locations[role];
+          lines.push([label+(entry?' · '+entry.locator:''),entry?.text||'未定位，请核读原文。']);
+        }
+        for(const item of m.locations.displays)lines.push([item.label+' · '+item.basis,item.caption+' · '+item.url]);
+      }
+      if(m.full_text_status)lines.push(['本次可读范围',m.full_text_status]);
+    }
+    for(const [i,lead] of (report.leads || []).entries()){
+      lines.push(['延伸阅读 '+(i+1),lead.title],['对照仍待核实',lead.note]);
+      for(const p of lead.passages)lines.push(['词项出处 · '+p.locator,p.text]);
+    }
+    if(report.attribution)lines.push(['摘录来源与许可',report.attribution]);
+    lines.push(['本题拟检验的比较',report.proposed]);
+    if(report.assessment){
+      lines.push(['核读结论',report.assessment.relation],['已有工作做到哪里',report.assessment.known],
+        ['仍值得追问什么',report.assessment.remaining],['核读出处',report.assessment.locator+' · '+report.assessment.url],
+        ['结论来源',report.assessment.origin]);
+    }else if(report.matches.length){
+      lines.push(['仍待核对','对照原文的研究对象、分组与结局，确认上述比较是否已被直接检验。']);
+    }
+    return lines;
+  }
+  return {rank,rows};
+})();
+if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;
+
+'use strict';
+// Shared by the local browser reader and the command line. No network access.
+const TopicForge = (() => {
+  const version = '0.4.0';
+  const prior = typeof module !== 'undefined' && module.exports ? require('./prior-art.js') : PriorArt;
+  function attachPrior(run, sources, options) {
+    for (const card of run.candidates) card.prior_art = prior.rank(card, sources, options);
+    return run;
+  }
+  const norm = s => s.normalize('NFKC').trim().toLowerCase();
+  const unique = a => [...new Set(a)];
+  function str(s, name, optional = false) {
+    if (optional && s == null) return '';
+    if (typeof s !== 'string' || (!optional && !s.trim()) || s.length > 12000)
+      throw Error('请检查文字字段「' + name + '」');
+    return s.trim();
+  }
+  function list(a, name, required = false) {
+    if (!Array.isArray(a) || a.length > 100 || (required && !a.length))
+      throw Error('「' + name + '」需要文字列表');
+    return unique(a.map(s => str(s, name)));
+  }
+  function readCase(x) {
+    if (!x || typeof x !== 'object') throw Error('案例需要 JSON 对象');
+    return {title:str(x.title,'课题背景'), seed:str(x.seed,'想法',true),
+      context:str(x.context,'研究对象或情境'), outcome:str(x.outcome,'主要观察量'),
+      keywords:list(x.keywords,'主题词',true), capabilities:list(x.capabilities,'可用条件'),
+      constraints:list(x.constraints,'约束')};
+  }
+  function readLibrary(a) {
+    if (!Array.isArray(a) || a.length > 2000) throw Error('资料库需要 JSON 数组，最多 2000 条');
+    const seen = new Set();
+    return a.map(x => {
+      const r = {};
+      for (const k of ['id','title','url','factor','scope','finding','level','locator']) r[k]=str(x?.[k],k);
+      if (!/^[A-Za-z0-9_.-]{1,80}$/.test(r.id) || seen.has(r.id)) throw Error('资料 ID 无效或重复：'+r.id);
+      seen.add(r.id);
+      let url; try {url=new URL(r.url)} catch {throw Error('无效来源链接：'+r.id)}
+      if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw Error('资料来源需要 HTTPS 链接');
+      r.tags=list(x.tags,'tags',true); r.needs=list(x.needs,'needs');
+      return r;
+    });
+  }
+  function mentions(text,term) {
+    const a=norm(text), b=norm(term);
+    if (!b) return false;
+    if (/^[a-z0-9 ._-]+$/.test(b)) {
+      let i=a.indexOf(b);
+      while(i>=0){
+        if (!/[a-z0-9]/.test(a[i-1]||' ') && !/[a-z0-9]/.test(a[i+b.length]||' ')) return true;
+        i=a.indexOf(b,i+1);
+      }
+      return false;
+    }
+    return a.includes(b);
+  }
+  function makeRun(input, library) {
+    const start=performance.now(), c=readCase(input), lib=readLibrary(library);
+    const topicText=[c.title,c.context,c.outcome,...c.keywords].join(' ');
+    const matches=lib.map(r=>{
+      const hits=r.tags.filter(t=>mentions(topicText+' '+c.seed,t));
+      const available=r.needs.filter(n=>c.capabilities.some(cap=>mentions(cap,n)));
+      const missing=r.needs.filter(n=>!available.includes(n));
+      const seedHits=[r.factor,...r.tags,...r.needs].filter(t=>mentions(c.seed,t)).length;
+      return {r,hits,available,missing,weight:hits.length*4+seedHits*2+available.length};
+    }).filter(x=>x.hits.length).sort((a,b)=>b.weight-a.weight || a.r.id.localeCompare(b.r.id));
+    const focus=unique(matches.map(m=>norm(m.r.factor))).slice(0,3)
+      .map(f=>matches.find(m=>norm(m.r.factor)===f));
+    const cards=[];
+    for (const m of focus) {
+      const f=m.r.factor, outcome=c.outcome;
+      cards.push({kind:'条件比较',title:f+'与'+outcome,
+        question:'在'+c.context+'中，'+outcome+'是否随'+f+'而变化？',
+        hypothesis:'按'+f+'分层后，各层的'+outcome+'可能不同。',
+        contrast:'在相同观测口径下对照不同'+f+'条件，把重复记录归回各自独立观测单位。',
+        readout:outcome+'的组间差异及其不确定性，同时保留各组的有效样本数。',
+        alternative:'不同'+f+'组可能来自不同对象、时段或设备。检查重叠范围及分组构成。',
+        stop:'若各组没有可比观测，或改变合理分层后差异方向不稳定，暂停把差异归因于'+f+'。',
+        gap:'已有研究情境为“'+m.r.scope+'”。拟核对该观察在“'+c.context+'”中的适用范围。',
+        refs:[m.r.id],available:m.available,missing:m.missing});
+    }
+    if(focus.length) {
+      const m=focus[0],f=m.r.factor;
+      cards.push({kind:'迁移验证',title:c.outcome+'在独立情境中的重现性',
+        question:'针对'+f+'建立的判断，在独立的'+c.context+'记录中能否重现？',
+        hypothesis:'开发资料中观察到的'+f+'相关差异可能在留出的独立单元上减弱。',
+        contrast:'先按对象、地点或时间段划分开发与留出资料。在开发部分冻结指标和判读标准，再用留出单元复查，避免同一对象跨组。',
+        readout:'分别报告开发和留出部分的'+c.outcome+'，比较差异方向与幅度。',
+        alternative:'记录覆盖范围或测量流程变化也能解释迁移偏差，需要检查两部分的可比性。',
+        stop:'缺少可独立留出的单元，或资料划分后无法估计主要观察量时，暂缓迁移判断。',
+        gap:'延伸“'+m.r.scope+'”中的观察，验证本地独立单元的可重复性。',
+        refs:[m.r.id],available:m.available,missing:unique([...m.missing,'可独立留出的观测单元'].filter(n=>!c.capabilities.some(s=>mentions(s,n))))});
+    }
+    for(const [i,card] of cards.entries()) card.id=String.fromCharCode(65+i);
+    return attachPrior({version,created:new Date().toISOString(),engine:'offline-evidence-rules',input:c,
+      entry:c.seed?'研究者种子':'平台条件',status:cards.length?'awaiting_selection':'evidence_needed',
+      candidates:cards,evidence:matches.map(m=>m.r),
+      retrieval:matches.map(m=>({id:m.r.id,matched:m.hits})),searched:lib.length,
+      metrics:{generation_ms:Math.round((performance.now()-start)*100)/100,model_calls:0,
+        external_calls:0,api_spend:0,human_minutes:null},formal_stage_passed:false}, lib, {scope:'导入或内置的资料卡'});
+  }
+  function discuss(run,id) {
+    const card=run.candidates.find(c=>c.id===id);
+    if(!card) throw Error('请从本次生成的候选中选择有效编号');
+    const c=run.input;
+    const evidence=card.refs.map(key=>{
+      const r=run.evidence.find(x=>x.id===key);
+      if(!r) throw Error('缺少候选引用的证据：'+key);return card.supports ? {...r,finding:card.supports.filter(x=>x.id===key).map(x=>x.quote).join(' / ')} : r;
+    });
+    const missing=card.missing.length?'优先确认 '+card.missing.join('、')+'，再判断是否开展该比较。':'先用一小批独立记录估计变异，再确定值得推进的最小差异。';
+    const prior_art=card.prior_art || prior.rank(card,run.evidence,{scope:'历史运行留存的资料'});
+    return {id,title:card.title,question:card.question,prior_art,pitch:'我们关心“'+card.question+'” '+card.gap+' '+card.contrast,
+      sections:[['研究起点',c.seed||'根据登记的平台条件和资料提出候选'],['研究假设',card.hypothesis],['主要观察量',card.readout],['替代解释',card.alternative],
+        ['暂停条件',card.stop],['已申报条件',c.capabilities.join('、')||'待提供'],
+        ['资源限制',c.constraints.join('、')||'待提供'],['方法检查与修订',card.missing.length?'输入尚未列出 '+card.missing.join('、')+'。将上述对照列为有条件方案，先验证资料可获得性，再开展比较。':'候选所需条件在输入中有文字匹配。先固定主要指标、独立样本单位和处理缺失记录的规则，再开展比较。'],['下次讨论要决定什么',missing]],evidence};
+  }
+  function markdown(run,id) {
+    const d=discuss(run,id);
+    const plain=s=>String(s).replace(/([\\\x60*_[\]#<>|!])/g,'\\$1').replace(/\r?\n/g,' ');
+    return ['# '+plain(d.title),'',plain(run.input.title)+' · 方向 '+id+' · '+plain(run.entry),'',
+      '## 给导师的说明','',plain(d.pitch),'',...d.sections.flatMap(([k,v])=>['## '+k,'',plain(v),'']),
+      '## 课题查重','',...prior.rows(d.prior_art).map(([k,v])=>plain(k)+'　'+plain(v)), '',
+      ...[...d.prior_art.matches,...(d.prior_art.leads||[])].map(m=>'- '+plain(m.title)+' <'+encodeURI(m.url).replace(/[<>]/g,'')+'>'),'',
+      ...(d.prior_art.retrieved?.length?['## Europe PMC 原始排序','',
+        ...d.prior_art.retrieved.map((m,i)=>(i+1)+'. '+plain(m.title)+' <'+encodeURI(m.url).replace(/[<>]/g,'')+'>' +
+          (d.prior_art.screening?'　'+plain(d.prior_art.screening.find(p=>p.url===m.url)?.note||''):'')),'']:[]),
+      '## 直接参考资料','',...d.evidence.flatMap(r=>['- '+plain(r.title)+' <'+encodeURI(r.url).replace(/[<>]/g,'')+'>',
+      '  '+plain(r.level+' · '+r.locator+'。'+r.finding),'']),
+      '生成方式：'+plain(run.engine)+'。待验证假设；本次运行不构成正式阶段验收。',''].join('\n');
+  }
+  return {version,readCase,readLibrary,makeRun,discuss,markdown,attachPrior};
+})();
+if(typeof module!=='undefined' && module.exports) module.exports=TopicForge;
+
+// Public bibliographic results can be used directly, without hand-written evidence cards.
+function screenAbstracts(input, corpus) {
+  const start=performance.now(), c=TopicForge.readCase(input);
+  if(!Array.isArray(corpus?.articles)||corpus.articles.length>100)throw Error('需要含 articles 的检索结果文件');
+  const ids=new Set();
+  const tokens=s=>s.toLowerCase().normalize('NFKC');
+  const corpusTerms=[...new Set(c.keywords.map(tokens))];
+  const checked=corpus.articles.map(r=>{
+    if(!r||!['id','title','abstract','url'].every(k=>typeof r[k]==='string'&&r[k].trim()&&r[k].length<=16000)
+      ||!/^[-A-Za-z0-9_.]{1,80}$/.test(r.id)||ids.has(r.id))throw Error('无效或重复的摘要记录');
+    const url=new URL(r.url);if(url.protocol!=='https:'||url.username||url.password)throw Error('摘要链接需要 HTTPS');
+    ids.add(r.id);
+    const matched=corpusTerms.filter(t=>tokens(r.title+' '+r.abstract).includes(t));
+    const rank=matched.length+2*matched.filter(t=>tokens(r.title).includes(t)).length;
+    const sentences=r.abstract.match(/[^.!?。！？]+(?:[.!?。！？]+(?=\s|$)|$)/g)||[r.abstract];
+    const segment=sentences.map((s,i)=>({s:s.trim(),score:i,hit:matched.filter(t=>tokens(s).includes(t)).length}))
+      .filter(x=>x.s.length>=18).sort((a,b)=>b.hit-a.hit||a.score-b.score)[0]?.s||r.abstract;
+    const fragment=segment.slice(0,145);
+    return {id:r.id,title:r.title,url:url.href,finding:fragment+(fragment.length<segment.length?'…':''),
+      level:'检索所得摘要节选，待人工核读',locator:'Abstract',matched,rank};
+  });
+  const ev=checked.filter(r=>r.rank>0).sort((a,b)=>b.rank-a.rank||a.id.localeCompare(b.id)).slice(0,4);
+  const topics=[...new Set(c.keywords)].join('、');
+  const caps=c.capabilities.join('、')||'待补充平台资料';
+  const directions=ev.length?[
+    {kind:'独立复核',title:'在新情境中复核'+c.outcome,question:'在'+c.context+'中，与最近邻研究可比的观察能否重现？',
+      hypothesis:'如果研究对象与观察定义可比，则关于'+c.outcome+'的结果方向有可能重现。',
+      contrast:'先由研究者从 '+ev[0].id+' 的全文核定原比较组、观察时间和适用人群，再用独立资料重作同一比较。',
+      readout:'以“'+c.outcome+'”为主要观察，报告估计值及不确定性。',alternative:'样本选择和观测口径差异可能解释观察差异。',
+      stop:'若全文的原始终点与本地观察量不能对应，停止提出复现主张。',gap:'拟把 '+ev[0].id+' 中与 '+topics+' 有关的工作移到“'+c.context+'”。是否构成实质差异待核验。',refs:[ev[0].id],missing:['全文方法与本地观测口径的可比性']},
+    {kind:'测量稳健性',title:'测量口径对'+c.outcome+'的影响',question:'在相同的'+c.context+'样本上，改变一个合理的观测口径会改变主要判断吗？',
+      hypothesis:'同一批观测在两种合理口径下可能产生不同的'+c.outcome+'估计。',
+      contrast:'核读关联摘要对应的测量方法，在同一观测单位上做配对比较。先登记主口径，再比较第二种可实施口径。',
+      readout:'两种口径的配对差异、方向反转比例和缺失覆盖。',alternative:'可获得双重测量的子集可能偏离总体。',
+      stop:'若无法对同一单位建立两套可信测量，则回到单口径的描述性问题。',gap:'以 '+caps+' 评估“'+c.context+'”中的测量适用性。可用替代方法仍需核实。',refs:[(ev[1]||ev[0]).id],missing:['可配对的替代测量口径']}
+  ]:[];
+  if(c.seed && ev.length){
+    directions.unshift({kind:'研究者原问题',title:c.seed,question:c.seed,
+      hypothesis:'与已有想法一致的变化，应当能在预先指定的比较条件下体现于“'+c.outcome+'”。需要与相反预测一起检验。',
+      contrast:'从研究者提出的“'+c.seed+'”明确比较条件，使用相同情境和观测单位记录“'+c.outcome+'”。先登记支持或否定想法各需要什么结果。',
+      readout:'在'+c.context+'记录各比较条件下的'+c.outcome+'及差异区间。',
+      alternative:'两组的对象构成或测量可用性不同，也可产生表观差异。',
+      stop:'若关键条件无法区分或不能使用同一口径测量，暂缓对原问题作方向性判断。',
+      gap:'最近邻候选为“'+ev[0].title+'”。摘要由主题词匹配，尚需核读全文确认其是否已经回答原问题。',
+      refs:[ev[0].id],missing:['可辨别原想法与相反解释的比较条件']});
+  }
+  const cards=directions.map((x,i)=>({...x,id:String.fromCharCode(65+i),available:c.capabilities}));
+  return TopicForge.attachPrior({version:TopicForge.version,created:new Date().toISOString(),engine:'abstract-screening-rules',input:c,
+    entry:c.seed?'研究者种子':'平台条件',status:cards.length?'awaiting_selection':'evidence_needed',
+    candidates:cards,evidence:ev,query:corpus.query||null,searched:checked.length,
+    retrieval:ev.map(r=>({id:r.id,matched:r.matched})),
+    metrics:{generation_ms:Math.round((performance.now()-start)*100)/100,model_calls:0,external_calls:0,api_spend:0,human_minutes:null},
+    formal_stage_passed:false}, corpus.articles.map(({id,title,url,abstract})=>({id,title,url,abstract})),{scope:'当前摘要库'});
+}
+if(typeof module!=='undefined'&&module.exports) module.exports={...module.exports,screenAbstracts};
+</script><script>const initialLibrary=[{"id":"PM-RH","title":"Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor","url":"https://doi.org/10.5194/amt-14-4617-2021","tags":["PM2.5","PurpleAir","颗粒物"],"factor":"相对湿度","scope":"美国多地区 PurpleAir 与参比监测的共址比较","finding":"作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。","needs":["相对湿度","参比"],"level":"原始研究，摘要与结果节选","locator":"Abstract"},{"id":"PM-SMOKE","title":"Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/","tags":["PM2.5","颗粒物","烟霾"],"factor":"烟霾暴露情境","scope":"野火烟雾期间传感器和参比仪器共址测量","finding":"作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。","needs":["烟霾标记","参比"],"level":"原始研究，方法与讨论节选","locator":"Methods / Discussion"},{"id":"STEP-CARRY","title":"How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study","url":"https://doi.org/10.2196/10418","tags":["计步","步数","iPhone","step count"],"factor":"手机携带习惯","scope":"日常生活中 iPhone 计步与计步器对照","finding":"作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。","needs":["佩戴日志","对照计步"],"level":"原始研究，摘要","locator":"Abstract / Results"},{"id":"STEP-TASK","title":"Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types","url":"https://doi.org/10.3390/ijerph17249314","tags":["计步","步数","step count","加速度计"],"factor":"步行任务类型","scope":"连续步行、间歇步行及日常活动任务","finding":"研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。","needs":["任务标注","对照计步"],"level":"原始研究，摘要与讨论节选","locator":"Abstract / Discussion"}];const exampleCases=[{"id":"air","title":"社区低成本颗粒物传感器的跨站点偏差","seed":"已有湿度校正是否能迁移到另一处站点？","context":"社区的独立留出站点","outcome":"相对参比仪器的 PM2.5 测量偏差","keywords":["PM2.5","颗粒物","PurpleAir"],"capabilities":["参比仪器共址记录","相对湿度时间序列","站点编号"],"constraints":["只使用历史记录","部分时段缺参考值"]},{"id":"steps","title":"校园步数记录在日常活动中的可靠性","seed":"","context":"校园日常活动记录","outcome":"手机与对照计步之间的步数差","keywords":["计步","步数","加速度计"],"capabilities":["加速度计记录","任务标注","对照计步","佩戴日志"],"constraints":["仅使用虚构的汇总记录","无连续视频"]}];const classificationExample={"topic":{"title":"Synthetic classification comparison","question":"In this fictional example, how do two evaluation splits affect an illustrative classification metric?","comparison":"Compare random and group-separated evaluation splits using the same fictional dataset.","first_check":"This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional classification records","outcome":"illustrative classification metric","keywords":["synthetic example","classification"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional classification evaluation split","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic classification study used for interface testing","url":"https://example.org/topicforge/classification-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two evaluation splits and records an illustrative classification metric.","basis":"Synthetic fixture for interface testing","context":"No real dataset, model result, or published finding is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"The synthetic experiment compares random and group-separated splits.","locator":"Synthetic Methods"},"result":{"text":"The illustrative metric is included only to demonstrate evidence rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table A","caption":"Illustrative random-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-a"},{"label":"Synthetic Table B","caption":"Illustrative group-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-b"}],"review":false}}],"proposed":"Compare random and group-separated evaluation splits using the same fictional dataset."}};const fieldExample={"topic":{"title":"Synthetic field-observation comparison","question":"In this fictional example, do observations from two time windows differ on an illustrative measurement?","comparison":"Compare fictional early and late observation windows using the same measurement definition.","first_check":"This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional field records","outcome":"illustrative measurement","keywords":["synthetic example","field observation"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional field observation comparison","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic field study used for interface testing","url":"https://example.org/topicforge/field-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two fictional observation windows and records one illustrative outcome.","basis":"Synthetic fixture for interface testing","context":"No experiment, participant, or published result is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"Fictional records were grouped into early and late observation windows.","locator":"Synthetic Methods"},"result":{"text":"An illustrative value appears here only to demonstrate result rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table 1","caption":"Illustrative table caption for the interface demo.","basis":"Synthetic fixture","url":"https://example.org/topicforge/field-fixture#table1"}],"review":false}}],"proposed":"Compare fictional early and late observation windows using the same measurement definition."}};</script><script>const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
+'use strict';
+// Only the explicit public query is sent to Europe PMC. This function never sees a case file.
+async function lookup(query,timeoutMs=30000){
+  if(typeof query!=='string'||!query.trim()||query.length>400)throw Error('公开检索词长度应为 1–400 字符');
+  const url=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
+  url.search=new URLSearchParams({query:'('+query+') AND HAS_ABSTRACT:Y',format:'json',resultType:'core',pageSize:'6'}).toString();
+  const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(timeoutMs)});
+  if(!res.ok)throw Error('Europe PMC 返回 '+res.status);
+  const data=await res.json();
+  if(!Array.isArray(data.resultList?.result))throw Error('Europe PMC 返回格式异常');
+  const strip=s=>String(s||'').replace(/<\/?(?:p|h[1-6]|br)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+  const articles=data.resultList.result.filter(r=>r.abstractText&&r.title&&r.id&&r.source).map((r,i)=>({
+    id:'P'+(i+1),title:strip(r.title),url:'https://europepmc.org/article/'+encodeURIComponent(r.source)+'/'+encodeURIComponent(r.id),
+    doi:r.doi || null,pmcid:r.pmcid || null,
+    is_review:!!r.pubTypeList?.pubType?.some(t=>/review|meta-analysis/i.test(t)) || /systematic review|meta-analysis|[-–:]\s*a review\b/i.test(r.title),
+    abstract:strip(r.abstractText).slice(0,4200),abstract_sections:abstractSections(r.abstractText,strip),
+    level:'数据库摘要（最长 4200 字符）',locator:'Abstract'}));
+  return {provider:'Europe PMC',query,request:url.href,fetched_at:new Date().toISOString(),articles};
+}
+
+
+function abstractSections(raw,strip) {
+  const parts=raw.split(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi);
+  const entries=[];
+  for(let i=1;i+1<parts.length;i+=2){
+    const locator='Abstract / '+strip(parts[i]);
+    for(const text of strip(parts[i+1]).split(/(?<=[.!?])\s+/))if(text)entries.push({text,locator});
+  }
+  return entries;
+}
+
+// Captions are navigation targets. Their labels are taken verbatim from the article.
+function displayItems(xml) {
+  const items=[];
+  const clean=s=>s.replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();
+  for(const m of xml.matchAll(/<(table-wrap|fig)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1>/gi)){
+    const id=/(?:^|\s)id=["']([\w.:-]+)["']/.exec(m[2])?.[1];
+    const label=clean(/<label\b[^>]*>([\s\S]*?)<\/label>/i.exec(m[3])?.[1]||'');
+    const caption=clean(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(m[3])?.[1]||'');
+    if(label && caption)items.push({id,label,caption:caption.slice(0,600)});
+  }
+  return items;
+}
+
+// Extract article body prose from Europe PMC's JATS XML. Never render XML as markup.
+function bodyPassages(xml) {
+  const body=/<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(xml)?.[1] || '';
+  const clean=s=>s.replace(/<[^>]+>/g,'').replace(/&(?:amp|lt|gt|quot|apos);/g,
+    m=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'"}[m]))
+    .replace(/&#(x[\da-f]+|\d+);/gi,(m,n)=>{
+      const v=n[0].toLowerCase()==='x'?parseInt(n.slice(1),16):Number(n);
+      return v<=0x10ffff?String.fromCodePoint(v):m;
+    }).replace(/\s+/g,' ').trim();
+  const prose=body.replace(/<(fig|table-wrap|supplementary-material)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+  const tokens=/<sec\b[^>]*>|<\/sec>|<title\b[^>]*>([\s\S]*?)<\/title>|<p\b[^>]*>([\s\S]*?)<\/p>/gi;
+  const sections=[], entries=[];
+  for (const match of prose.matchAll(tokens)) {
+    if(match[0].startsWith('</sec')) sections.pop();
+    else if(match[0].startsWith('<sec')) sections.push('');
+    else if(match[1]!==undefined && sections.length) sections[sections.length-1]=clean(match[1]);
+    else if(match[2]!==undefined) {
+      const locator=sections.filter(Boolean).join(' / ') || 'Body';
+      const sentences=clean(match[2]).split(/(?<=[.!?。！？])\s+/u);
+      for(const [index,sentence] of sentences.entries()){
+        if(sentence.length>=24) entries.push({text:sentence,locator,context:(sentences[index+1] || '').slice(0,550)});
+      }
+    }
+  }
+  return entries;
+}
+
+async function findPriorArt(card, query) {
+  const checker=typeof module!=='undefined' && module.exports?require('./comparison-screen.js'):ComparisonScreen;
+  const groups=checker.validate(card.groups);
+  const corpus=await lookup(query,60000);
+  async function addBody(article){
+    if(!/^PMC\d+$/.test(article.pmcid || '')) return {...article,full_text_status:'仅摘要'};
+    try {
+      const url='https://www.ebi.ac.uk/europepmc/webservices/rest/'+article.pmcid+'/fullTextXML';
+      const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(50000)});
+      if(!res.ok) throw Error('全文不可用');
+      const xml=await res.text();
+      if(xml.length>4000000) throw Error('超出全文处理范围');
+      const passages=bodyPassages(xml);
+      return {...article,passages,displays:displayItems(xml),full_text_status:passages.length?'已检索开放正文与摘要':'仅摘要（未提取到正文段落）'};
+    } catch {
+      return {...article,full_text_status:'仅摘要（开放正文获取或处理未完成）'};
+    }
+  }
+  const articles=[];
+  for(let i=0;i<corpus.articles.length;i+=3){
+    articles.push(...await Promise.all(corpus.articles.slice(i,i+3).map(addBody)));
+  }
+  const prior=typeof module!=='undefined' && module.exports ? require('./prior-art.js') : PriorArt;
+  // IDs in a fresh search identify this corpus only.
+  const report=prior.rank({...card,groups,refs:[]},articles,{query:corpus.query,fetched_at:corpus.fetched_at,scope:'Europe PMC 相关性排序的前六条有摘要记录'});
+  if(!groups && report.matches.length)report.status='主题线索，尚未核对两组';
+  report.search_url=corpus.request;
+  report.retrieved=articles.map((a,i)=>({title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,coverage:a.full_text_status,rank:i+1}));
+  return report;
+}
+if(typeof module!=='undefined' && module.exports)module.exports={lookup,bodyPassages,displayItems,findPriorArt};
+
+'use strict';
+const $=id=>document.getElementById(id);
+const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
+const lists=['keywords','capabilities','constraints'];
+let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+function msg(text,err=false){$('msg').textContent=text;$('msg').className=err?'status error':'status';}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b;}
+function dl(rows){const list=el('dl');for(const [k,v] of rows){list.append(el('dt',k),el('dd',v))}return list;}
+function lineList(s){return s.split(/[\r\n,，]+/).map(x=>x.trim()).filter(Boolean);}
+function form(){return TopicForge.readCase(Object.fromEntries(fields.map(f=>[f,lists.includes(f)?lineList($(f).value):$(f).value])));}
+function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
+function save(name,data){download(name,JSON.stringify(data,null,2),'application/json;charset=utf-8');}
+function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(el('p','生成后在这里查看研究问题、依据与待确认的条件。','guide'));msg('');}
+function fill(c){for(const f of fields)$(f).value=lists.includes(f)?(c[f]||[]).join('\n'):(c[f]||'');invalidate();}
+function showLibrary(){$('libInfo').textContent='当前资料库共 '+(Array.isArray(library)?library.length:library.articles.length)+' 条。更换研究领域时可导入相应的资料卡。';}
+function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
+function priorDetails(card) {
+  const section=el('details',undefined,'prior-panel');
+  const label=el('summary','课题查重 · '+(card.prior_art.assessment?card.prior_art.assessment.relation:card.prior_art.status));
+  const content=el('div');
+  function refresh() {
+    const report=card.prior_art;
+    content.replaceChildren(dl(PriorArt.rows(report)));
+    for(const m of [...report.matches,...(report.leads||[])]) {
+      const a=el('a','打开原文 · '+m.title);
+      a.href=m.url;a.target='_blank';a.rel='noopener noreferrer';
+      const line=el('p');line.append(a);content.append(line);
+      for(const item of m.locations?.displays || []){
+        const link=el('a','查看 '+item.label);link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+        const row=el('p');row.append(link);content.append(row);
+      }
+    }
+    if(report.retrieved?.length){
+      const original=el('details',undefined,'original-order');
+      original.append(el('summary','查看 Europe PMC 原始排序（'+report.retrieved.length+' 篇）'));
+      const list=el('ol');
+      for(const paper of report.retrieved){
+        const row=el('li'),link=el('a',paper.title);
+        link.href=paper.url;link.target='_blank';link.rel='noopener noreferrer';
+        const index=report.matches.findIndex(m=>m.url===paper.url);
+        const fit=report.screening?.find(p=>p.url===paper.url);
+        row.append(link,el('div',(index<0?'未列入前三':'第 '+(index+1)+' 条线索')+' · '+paper.coverage+(fit?' · '+fit.note:''),'meta'));list.append(row);
+      }
+      original.append(list);content.append(original);
+    }
+    if(report.search_url && !report.matches.length && report.query){
+      const link=el('a','用本次公开检索词到 Crossref 补查');
+      link.href='https://search.crossref.org/?q='+encodeURIComponent(report.query);
+      link.target='_blank';link.rel='noopener noreferrer';content.append(link);
+    }
+    label.textContent='课题查重 · '+(report.assessment?.relation || report.status);
+  }
+  function update(report) {
+    card.prior_art=report;refresh();
+    if(selected?.id===card.id) choose(card.id,false);
+  }
+  const field=el('input');field.maxLength=400;field.value=card.prior_art.query || '';
+  const fieldLabel=el('label','公开检索词（发送至 Europe PMC）');fieldLabel.append(field);
+  const groupFields={};
+  const groupBox=el('fieldset');
+  groupBox.append(el('legend','按实际比较筛选'),el('small','按文献用语填写两组和指标，同义词用 | 分隔。三栏留空可浏览主题线索。这些词只在本机核对。'));
+  for(const [key,name] of [['a','条件 A'],['b','条件 B'],['outcome','观察指标']]){
+    const input=el('input');input.maxLength=1615;input.value=(card.prior_art.groups?.[key]||[]).join(' | ');
+    groupFields[key]=input;groupBox.append(labeled(name,input));
+  }
+  function groupValues(){
+    const entries=Object.entries(groupFields).map(([k,f])=>[k,f.value.split('|').map(v=>v.trim()).filter(Boolean)]);
+    return entries.some(([,v])=>v.length)?Object.fromEntries(entries):null;
+  }
+  const hint=el('p','检索最多六条摘要，并尝试读取开放正文。词项匹配提供核读线索，科学新颖性仍需核对原文。','meta');
+  const state=el('p',undefined,'meta');state.setAttribute('role','status');
+  const search=button('查找相近论文',async()=>{
+    const query=field.value.trim(), token=revision;
+    search.disabled=true;state.textContent='正在检索摘要及可读取的开放正文…';
+    try {
+      const groups=groupValues();
+      const report=await findPriorArt({...card,groups},query);
+      if(token!==revision)return;
+      if(query!==field.value.trim() || JSON.stringify(groups)!==JSON.stringify(groupValues())){state.textContent='筛选条件已改变，请重新查找。';return;}
+      update(report);resetEditor();state.textContent='检索完成。';
+    } catch(err){if(token===revision)state.textContent='检索未完成。'+err.message;}
+    finally{search.disabled=false;}
+  });
+  const edit=el('details');edit.append(el('summary','记录原文核读结论'));
+  const paper=el('select'), relation=el('select');
+  for(const x of ['已有研究直接检验','部分重叠，收窄问题','比较条件有差异','证据不足'])relation.add(new Option(x,x));
+  function labeled(name,field){const node=el('label',name);node.append(field);return node;}
+  const known=el('textarea'),remaining=el('textarea'),locator=el('input');
+  for(const f of [known,remaining])f.maxLength=1500;
+  locator.maxLength=160;
+  function resetEditor() {
+    const r=card.prior_art, a=r.assessment;
+    const available=r.retrieved?.length?r.retrieved:[...r.matches,...(r.leads||[])];
+    paper.replaceChildren(...available.map(m=>new Option(m.title,m.url)));
+    if(a)paper.value=a.url;
+    relation.value=a?.relation || '证据不足';known.value=a?.known || '';
+    remaining.value=a?.remaining || '';locator.value=a?.locator || '';
+    edit.hidden=!available.length;
+  }
+  const commit=button('应用到本次候选与讨论稿',()=>{
+    if(!paper.value||![known,remaining,locator].every(f=>f.value.trim())){
+      state.textContent='请选论文并填写已有工作、尚待验证的问题和原文位置。';return;
+    }
+    update({...card.prior_art,assessment:{url:paper.value,relation:relation.value,known:known.value.trim(),
+      remaining:remaining.value.trim(),locator:locator.value.trim(),origin:'本次阅读者填写'}});
+    state.textContent='已应用到本次运行，可保存候选或讨论稿。';
+  });
+  edit.append(labeled('核读的论文',paper),labeled('与本题的关系',relation),labeled('已有工作做到哪里',known),
+    labeled('还值得追问什么',remaining),labeled('原文位置（章节、图或表）',locator),commit);
+  refresh();resetEditor();section.append(label,content,fieldLabel,groupBox,hint,search,edit,state);return section;
+}
+function showSavedExample(isClassification) {
+  const snapshot=JSON.parse(JSON.stringify(isClassification?classificationExample:fieldExample));
+  const topic=snapshot.topic;
+  const c={id:'A',title:topic.title,question:topic.question,kind:'合成案例界面演示',
+    hypothesis:'该记录是虚构材料，仅用于展示证据位置和讨论稿格式。',contrast:topic.comparison,
+    readout:topic.outcome,alternative:'示例中的分组和观察值均为合成内容。',
+    missing:['替换为经过核对的真实来源'],stop:topic.first_check,available:[],
+    gap:topic.first_check,prior_art:snapshot.prior_art,refs:[]};
+  fill({title:topic.title,seed:topic.question,context:topic.context,outcome:topic.outcome,
+    keywords:topic.keywords,capabilities:topic.capabilities,constraints:topic.constraints});
+  loadSavedRun(snapshot,c,true);
+}
+function showComparisonExample(){
+  const snapshot=JSON.parse(JSON.stringify(irrigationExample)), topic=snapshot.topic;
+  const c={id:'A',title:topic.title,question:topic.question,kind:'已保存的两组对照筛选示例',hypothesis:'不同灌溉方式下水分利用效率可能有差别。',
+    contrast:topic.comparison,readout:'水分利用效率',alternative:'土壤、覆盖方式与季节也会影响水分利用效率。',
+    missing:['拟研究田块与已有研究条件的差异'],stop:'若已有同条件比较，先核对复现价值。',available:[],
+    gap:'已有玉米田间试验直接比较两种灌溉方式。',prior_art:snapshot.prior_art,refs:[]};
+  fill({title:topic.title,seed:topic.question,context:'已发表的作物田间试验',outcome:c.readout,
+    keywords:['drip irrigation','sprinkler irrigation'],capabilities:['公开论文摘要'],constraints:['只用已发表的观测']});
+  loadSavedRun(snapshot,c);
+}
+function loadSavedRun(snapshot,c,synthetic=false){
+  library={articles:snapshot.prior_art.matches.map((m,i)=>({id:'P'+(i+1),title:m.title,url:m.url,abstract:m.excerpt}))};
+  c.refs=['P1'];libraryRequest=null;showLibrary();
+  run={version:TopicForge.version,created:snapshot.prior_art.fetched_at,input:form(),engine:synthetic?'synthetic-interface-fixture':'saved-public-example',
+    entry:synthetic?'合成界面示例':'已保存的公开候选',status:'awaiting_selection',candidates:[c],formal_stage_passed:false,
+    evidence:[{...library.articles[0],finding:snapshot.prior_art.matches[0].excerpt,
+      locator:snapshot.prior_art.matches[0].locator,
+      level:synthetic?'合成示例':
+        /^Abstract/i.test(snapshot.prior_art.matches[0].locator)?'摘要摘录':'正文摘录'}]};
+  renderRun();$('output').querySelector('.prior-panel').open=true;
+}
+function choose(id,focus=true){
+  const d=TopicForge.discuss(run,id);if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
+  const box=$('paper');box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
+  for(const r of d.evidence)box.append(ref(r));
+  box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
+  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);box.hidden=false;if(focus){box.focus();box.scrollIntoView({block:'start'});msg('已选择方向 '+id+'。');}
+}
+function generate(){
+  invalidate();run=Array.isArray(library)?TopicForge.makeRun(form(),library):screenAbstracts(form(),library);
+  if(libraryRequest){run.metrics.external_calls=1;run.metrics.lookup_ms=libraryRequest.lookup_ms;run.query=library.query;run.retrieved_at=library.fetched_at;}
+  renderRun();
+}
+function renderRun(){
+  const output=$('output');output.replaceChildren();
+  if(!run.candidates.length){output.append(el('p','现有资料与案例没有主题匹配。补充相关资料或核对主题词，再生成候选。'));}else{
+    output.append(el('p',run.entry+'入口 · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','meta'));
+    for(const c of run.candidates){const card=el('article',undefined,'card');const h=el('h3');h.append(el('b',c.id),document.createTextNode(c.title));card.append(h,el('div',c.kind,'meta'),el('p',c.question));
+      const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
+      for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
+      const act=el('div',undefined,'actions');act.append(button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
+  }
+  output.append(button('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
+}
+$('intake').addEventListener('submit',e=>{e.preventDefault();try{generate();msg(run.status==='evidence_needed'?'待补充文献资料。':'请选择要深化的方向。');}catch(x){msg(x.message,true);}});
+$('intake').addEventListener('input',()=>{invalidate();$('example').value='';});
+$('exportCase').onclick=()=>{try{save('TopicForge-案例.json',form())}catch(e){msg(e.message,true)}};
+$('example').onchange=()=>{
+  if($('example').value==='comparison'){ $('publicQuery').value='';$('searchState').textContent='';showComparisonExample();return; }
+  if(['field','classification'].includes($('example').value)){ $('publicQuery').value='';$('searchState').textContent='';showSavedExample($('example').value==='classification');return; }
+  library=TopicForge.readLibrary(initialLibrary);libraryRequest=null;showLibrary();
+  $('publicQuery').value='';$('searchState').textContent='';
+  fill($('example').value===''?{}:exampleCases[Number($('example').value)]);
+};
+async function readFile(e,apply){const f=e.target.files[0];if(!f)return;const state=revision;
+  try{if(f.size>5000000)throw Error('请选择小于 5 MB 的 JSON 文件');const x=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(state!==revision)return;apply(x);}catch(x){msg(x.message,true);}finally{e.target.value='';}}
+$('caseFile').onchange=e=>readFile(e,x=>{fill(TopicForge.readCase(x));$('example').value='';msg('案例已导入。');});
+$('libFile').onchange=e=>readFile(e,x=>{if(Array.isArray(x)){library=TopicForge.readLibrary(x);}else{screenAbstracts(exampleCases[0],x);library=x;}libraryRequest=null;invalidate();showLibrary();msg('资料库已替换。');});
+$('example').add(new Option('滴灌与喷灌 · 查看两组对照筛选','comparison'));
+if(location.hash==='#comparison'){
+  $('example').value='comparison';showComparisonExample();
+}else{
+  $('example').value='0';fill(exampleCases[0]);showLibrary();generate();
+}
+
+$('searchPublic').onclick=async()=>{
+  const clicked=$('searchPublic'),query=$('publicQuery').value.trim(),token=revision,started=performance.now();
+  clicked.disabled=true;$('searchState').textContent='正在查找公开摘要…';
+  try{
+    const corpus=await lookup(query);
+    if(token!==revision||query!==$('publicQuery').value.trim()){$('searchState').textContent='案例或检索词已改变，请重新查询。';return;}
+    library=corpus;libraryRequest={lookup_ms:Math.round(performance.now()-started)};
+    invalidate();showLibrary();$('searchState').textContent='已收到 '+corpus.articles.length+' 条摘要。请生成候选。';
+  }catch(e){$('searchState').textContent='检索未完成，当前资料库仍可用。'+e.message;}
+  finally{clicked.disabled=false;}
+};
+</script></body></html>

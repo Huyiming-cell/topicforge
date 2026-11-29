@@ -1,0 +1,52 @@
+{
+  "topic": {
+    "title": "Synthetic field-observation comparison",
+    "question": "In this fictional example, do observations from two time windows differ on an illustrative measurement?",
+    "comparison": "Compare fictional early and late observation windows using the same measurement definition.",
+    "first_check": "This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.",
+    "context": "fictional field records",
+    "outcome": "illustrative measurement",
+    "keywords": ["synthetic example", "field observation"],
+    "capabilities": ["sample records"],
+    "constraints": ["interface demonstration"]
+  },
+  "prior_art": {
+    "scope": "Synthetic interface fixture",
+    "query": "fictional field observation comparison",
+    "fetched_at": null,
+    "screened": 1,
+    "status": "Synthetic demonstration data",
+    "matches": [
+      {
+        "title": "Synthetic field study used for interface testing",
+        "url": "https://example.org/topicforge/field-fixture",
+        "doi": null,
+        "locator": "Synthetic Methods",
+        "excerpt": "This synthetic example compares two fictional observation windows and records one illustrative outcome.",
+        "basis": "Synthetic fixture for interface testing",
+        "context": "No experiment, participant, or published result is represented by this record.",
+        "full_text_status": "Synthetic fixture only",
+        "locations": {
+          "comparison": {
+            "text": "Fictional records were grouped into early and late observation windows.",
+            "locator": "Synthetic Methods"
+          },
+          "result": {
+            "text": "An illustrative value appears here only to demonstrate result rendering.",
+            "locator": "Synthetic Results"
+          },
+          "displays": [
+            {
+              "label": "Synthetic Table 1",
+              "caption": "Illustrative table caption for the interface demo.",
+              "basis": "Synthetic fixture",
+              "url": "https://example.org/topicforge/field-fixture#table1"
+            }
+          ],
+          "review": false
+        }
+      }
+    ],
+    "proposed": "Compare fictional early and late observation windows using the same measurement definition."
+  }
+}

@@ -1,0 +1,113 @@
+'use strict';
+// Optional browser smoke test. Set PLAYWRIGHT_CORE and CHROME_PATH on the verification machine.
+const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+  try{
+    const page=await browser.newPage({acceptDownloads:true});const errors=[],network=[];
+    page.on('pageerror',e=>errors.push(String(e)));page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+    assert((await page.locator('#output').innerText()).includes('相对湿度'));
+    await page.getByRole('button',{name:'选择 B 并生成讨论稿'}).click();
+    assert((await page.locator('#paper').innerText()).includes('烟霾暴露情境'));
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存讨论稿',exact:true}).click()]);
+    const txt=fs.readFileSync(await download.path(),'utf8');assert(txt.includes('烟霾暴露情境'));assert(!txt.includes('手机携带习惯'));
+    await page.selectOption('#example','1');assert(await page.locator('#paper').isHidden());
+    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
+    assert((await page.locator('#output').innerText()).includes('步数'));
+    await page.locator('#caseFile').setInputFiles(path.resolve(__dirname,'../examples/ocr.json'));
+    await page.waitForFunction(()=>document.getElementById('title').value.includes('书架'));
+    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
+    assert((await page.locator('#output').innerText()).includes('没有主题匹配'));
+    const mock={articles:[{id:'P1',title:'OCR tests',url:'https://example.org/p',abstract:'OCR test fixture for measurement simulation.'}]};
+    await page.locator('#libFile').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(mock))});
+    await page.waitForFunction(()=>document.getElementById('libInfo').textContent.includes('1 条'));
+    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
+    await page.getByRole('button',{name:'选择 A 并生成讨论稿'}).click();
+    assert((await page.locator('#paper').innerText()).includes('OCR test fixture'));
+    await page.selectOption('#example','field');
+    const panel=page.locator('.prior-panel');
+    assert.match(await panel.innerText(),/Synthetic demonstration data/);
+    assert.match(await panel.innerText(),/Synthetic fixture only/);
+    assert.doesNotMatch(await panel.innerText(),/Europe PMC 原始排序/);
+    await page.getByRole('button',{name:'选择 A 并生成讨论稿'}).click();
+    assert.match(await page.locator('#paper').innerText(),/Synthetic Table 1/);
+    assert.deepEqual(network,[]);
+    await page.selectOption('#example','comparison');
+    assert.match(await panel.innerText(),/3\.70 kg\/m³/);
+    assert.match(await panel.getByLabel('条件 A',{exact:true}).inputValue(),/drip irrigation/);
+    await panel.locator('.original-order summary').click();
+    assert.equal(await panel.locator('.original-order li').count(),6);
+    await page.getByRole('button',{name:'选择 A 并生成讨论稿'}).click();
+    assert.doesNotMatch(await page.locator('#paper').innerText(),/合成界面示例|合成示例/);
+    const [comparisonMemo]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存讨论稿',exact:true}).click()]);
+    const savedComparison=fs.readFileSync(await comparisonMemo.path(),'utf8');
+    assert.match(savedComparison,/条件 A/);assert.match(savedComparison,/3\.32 kg\/m³/);assert.match(savedComparison,/入选原因/);
+    assert.deepEqual(network,[]);
+    await page.selectOption('#example','classification');
+    assert.equal(await panel.getByRole('link',{name:'查看 Synthetic Table A',exact:true}).count(),1);
+    assert.equal(await panel.getByRole('link',{name:'查看 Synthetic Table B',exact:true}).count(),1);
+    await page.selectOption('#example','field');
+    await page.getByRole('button',{name:'选择 A 并生成讨论稿'}).click();
+
+    let empty=false;
+    await page.route('https://www.ebi.ac.uk/**',async route=>{
+      if(route.request().url().endsWith('/fullTextXML')){
+        await route.fulfill({contentType:'application/xml',body:'<article><body><sec><title>Discussion</title><p>We compared nest initiation dates across sites.</p></sec><sec><title>Results</title><p>Oxygen uptake was lower during drafting than riding alone.</p></sec></body></article>'});
+        return;
+      }
+      await route.fulfill({json:{resultList:{result:empty?[]:[{id:'999',source:'MED',title:'Other paper',abstractText:'Unrelated bibliography.'},{id:'1234',source:'MED',pmcid:'PMC1234',
+        title:'Nest initiation observations',abstractText:'Nest initiation dates are variable.'}]}}});
+    });
+    await panel.getByLabel(/公开检索词/).fill('nest initiation');
+    await panel.getByRole('button',{name:'查找相近论文'}).click();
+    await panel.getByText('检索完成。',{exact:true}).waitFor();
+    assert.match(await panel.innerText(),/We compared nest initiation dates across sites/);
+    assert.equal(new URL(network[0]).searchParams.get('query'),'(nest initiation) AND HAS_ABSTRACT:Y');
+    assert.equal(new URL(network[1]).pathname,'/europepmc/webservices/rest/PMC1234/fullTextXML');
+    assert.equal(network.length,2);
+    await panel.locator('.original-order summary').click();
+    assert.equal(await panel.locator('.original-order li a').first().innerText(),'Other paper');
+    await panel.getByText('记录原文核读结论',{exact:true}).click();
+    await panel.getByLabel('核读的论文').selectOption({label:'Other paper'});
+    await panel.getByLabel('与本题的关系').selectOption('比较条件有差异');
+    await panel.getByLabel('已有工作做到哪里').fill('模拟资料比较了不同岛屿。');
+    await panel.getByLabel('还值得追问什么').fill('同一岛屿内的日期关联待查。');
+    await panel.getByLabel(/原文位置/).fill('Discussion');
+    await panel.getByRole('button',{name:'应用到本次候选与讨论稿'}).click();
+    assert.match(await page.locator('#paper').innerText(),/比较条件有差异/);
+    const [memo]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存讨论稿',exact:true}).click()]);
+    const md=fs.readFileSync(await memo.path(),'utf8');
+    assert.match(md,/同一岛屿内的日期关联待查。/);assert.match(md,/Europe PMC 原始排序/);
+    const [run]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存运行与选择',exact:true}).click()]);
+    assert.equal(JSON.parse(fs.readFileSync(await run.path(),'utf8')).candidates[0].prior_art.assessment.locator,'Discussion');
+
+    empty=true;
+    await panel.getByLabel(/公开检索词/).fill('unmatched example');
+    await panel.getByRole('button',{name:'查找相近论文'}).click();
+    await panel.getByText('检索完成。',{exact:true}).waitFor();
+    assert.match(await panel.innerText(),/新颖性待查/);
+    assert.match(await page.locator('#paper').innerText(),/新颖性待查/);
+    empty=false;
+    await panel.getByLabel(/公开检索词/).fill('cycling');
+    await panel.getByLabel('条件 A',{exact:true}).fill('drafting');
+    const before=network.length;
+    await panel.getByRole('button',{name:'查找相近论文'}).click();
+    await panel.getByRole('status').filter({hasText:'均需填写'}).waitFor();
+    assert.equal(network.length,before);
+    await panel.getByLabel('条件 B',{exact:true}).fill('riding alone');
+    await panel.getByLabel('观察指标',{exact:true}).fill('oxygen uptake');
+    await panel.getByRole('button',{name:'查找相近论文'}).click();
+    await panel.getByText('检索完成。',{exact:true}).waitFor();
+    assert.match(await panel.innerText(),/Oxygen uptake was lower during drafting/);
+    assert.match(await panel.innerText(),/优先核读 1/);
+    assert.equal(new URL(network[before]).searchParams.get('query'),'(cycling) AND HAS_ABSTRACT:Y');
+    assert(!network.slice(before).some(u=>/drafting|alone|uptake/.test(u)));
+    await page.setViewportSize({width:390,height:840});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+    console.log('PASS: offline examples, explicit public search, open full text, structured contrast and input privacy, review and exports, no-hit status, mobile layout');
+  }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

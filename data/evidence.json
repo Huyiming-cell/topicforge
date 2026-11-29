@@ -1,0 +1,80 @@
+[
+  {
+    "id": "PM-RH",
+    "title": "Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor",
+    "url": "https://doi.org/10.5194/amt-14-4617-2021",
+    "tags": [
+      "PM2.5",
+      "PurpleAir",
+      "颗粒物"
+    ],
+    "factor": "相对湿度",
+    "scope": "美国多地区 PurpleAir 与参比监测的共址比较",
+    "finding": "作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。",
+    "needs": [
+      "相对湿度",
+      "参比"
+    ],
+    "level": "原始研究，摘要与结果节选",
+    "locator": "Abstract"
+  },
+  {
+    "id": "PM-SMOKE",
+    "title": "Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/",
+    "tags": [
+      "PM2.5",
+      "颗粒物",
+      "烟霾"
+    ],
+    "factor": "烟霾暴露情境",
+    "scope": "野火烟雾期间传感器和参比仪器共址测量",
+    "finding": "作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。",
+    "needs": [
+      "烟霾标记",
+      "参比"
+    ],
+    "level": "原始研究，方法与讨论节选",
+    "locator": "Methods / Discussion"
+  },
+  {
+    "id": "STEP-CARRY",
+    "title": "How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study",
+    "url": "https://doi.org/10.2196/10418",
+    "tags": [
+      "计步",
+      "步数",
+      "iPhone",
+      "step count"
+    ],
+    "factor": "手机携带习惯",
+    "scope": "日常生活中 iPhone 计步与计步器对照",
+    "finding": "作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。",
+    "needs": [
+      "佩戴日志",
+      "对照计步"
+    ],
+    "level": "原始研究，摘要",
+    "locator": "Abstract / Results"
+  },
+  {
+    "id": "STEP-TASK",
+    "title": "Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types",
+    "url": "https://doi.org/10.3390/ijerph17249314",
+    "tags": [
+      "计步",
+      "步数",
+      "step count",
+      "加速度计"
+    ],
+    "factor": "步行任务类型",
+    "scope": "连续步行、间歇步行及日常活动任务",
+    "finding": "研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。",
+    "needs": [
+      "任务标注",
+      "对照计步"
+    ],
+    "level": "原始研究，摘要与讨论节选",
+    "locator": "Abstract / Discussion"
+  }
+]

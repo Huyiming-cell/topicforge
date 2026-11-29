@@ -1,0 +1,159 @@
+{
+  "topic": {
+    "id": "irrigation",
+    "title": "滴灌与喷灌的水分利用效率",
+    "question": "田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？",
+    "comparison": "比较滴灌与喷灌，结局为水分利用效率。",
+    "query": "TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"",
+    "groups": {
+      "a": [
+        "drip irrigation",
+        "drip-irrigated",
+        "drip"
+      ],
+      "b": [
+        "sprinkler irrigation",
+        "sprinkler-irrigated",
+        "sprinkler"
+      ],
+      "outcome": [
+        "water use efficiency",
+        "water-use efficiency",
+        "WUE"
+      ]
+    }
+  },
+  "prior_art": {
+    "attribution": "Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+    "scope": "Europe PMC 相关性排序的前六条有摘要记录",
+    "query": "TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"",
+    "fetched_at": "2026-11-27T09:28:00.190Z",
+    "screened": 6,
+    "groups": {
+      "a": [
+        "drip irrigation",
+        "drip-irrigated",
+        "drip"
+      ],
+      "b": [
+        "sprinkler irrigation",
+        "sprinkler-irrigated",
+        "sprinkler"
+      ],
+      "outcome": [
+        "water use efficiency",
+        "water-use efficiency",
+        "WUE"
+      ]
+    },
+    "screening": [
+      {
+        "url": "https://europepmc.org/article/MED/42884909",
+        "tier": "unconfirmed",
+        "note": "找到两组，附近未定位指定指标"
+      },
+      {
+        "url": "https://europepmc.org/article/MED/41756658",
+        "tier": "unconfirmed",
+        "note": "找到两组，附近未定位指定指标"
+      },
+      {
+        "url": "https://europepmc.org/article/MED/40369413",
+        "tier": "priority",
+        "note": "同一比较句出现两组、指标及结果措辞"
+      },
+      {
+        "url": "https://europepmc.org/article/PPR/PPR1062227",
+        "tier": "unconfirmed",
+        "note": "找到两组，附近未定位指定指标"
+      },
+      {
+        "url": "https://europepmc.org/article/AGR/IND609429801",
+        "tier": "unconfirmed",
+        "note": "找到两组，附近未定位指定指标"
+      },
+      {
+        "url": "https://europepmc.org/article/PPR/PPR1105336",
+        "tier": "unconfirmed",
+        "note": "找到两组，附近未定位指定指标"
+      }
+    ],
+    "status": "优先核读对照线索",
+    "matches": [
+      {
+        "title": "Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.",
+        "url": "https://europepmc.org/article/MED/40369413",
+        "doi": "10.1186/s12870-025-06637-0",
+        "locator": "Abstract",
+        "excerpt": "Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.",
+        "basis": "同一比较句出现两组、指标及结果措辞",
+        "context": "",
+        "full_text_status": "仅摘要（开放正文获取或处理未完成）",
+        "locations": {
+          "comparison": {
+            "text": "Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.",
+            "locator": "Abstract"
+          },
+          "result": {
+            "text": "Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.",
+            "locator": "Abstract"
+          },
+          "displays": [],
+          "review": false
+        }
+      }
+    ],
+    "proposed": "比较滴灌与喷灌，结局为水分利用效率。",
+    "search_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6",
+    "retrieved": [
+      {
+        "title": "Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.",
+        "url": "https://europepmc.org/article/MED/42884909",
+        "doi": "10.3390/plants15193045",
+        "pmcid": "PMC13667159",
+        "coverage": "已检索开放正文与摘要",
+        "rank": 1
+      },
+      {
+        "title": "Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.",
+        "url": "https://europepmc.org/article/MED/41756658",
+        "doi": "10.3389/fpls.2026.1769742",
+        "pmcid": "PMC12932497",
+        "coverage": "已检索开放正文与摘要",
+        "rank": 2
+      },
+      {
+        "title": "Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.",
+        "url": "https://europepmc.org/article/MED/40369413",
+        "doi": "10.1186/s12870-025-06637-0",
+        "pmcid": "PMC12076918",
+        "coverage": "仅摘要（开放正文获取或处理未完成）",
+        "rank": 3
+      },
+      {
+        "title": "Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands",
+        "url": "https://europepmc.org/article/PPR/PPR1062227",
+        "doi": "10.21203/rs.3.rs-7023657/v1",
+        "pmcid": null,
+        "coverage": "仅摘要",
+        "rank": 4
+      },
+      {
+        "title": "Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies",
+        "url": "https://europepmc.org/article/AGR/IND609429801",
+        "doi": null,
+        "pmcid": null,
+        "coverage": "仅摘要",
+        "rank": 5
+      },
+      {
+        "title": "Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt",
+        "url": "https://europepmc.org/article/PPR/PPR1105336",
+        "doi": "10.21203/rs.3.rs-7553639/v1",
+        "pmcid": null,
+        "coverage": "仅摘要",
+        "rank": 6
+      }
+    ]
+  }
+}

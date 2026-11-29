@@ -1,0 +1,24 @@
+{
+  "id": "irrigation",
+  "title": "滴灌与喷灌的水分利用效率",
+  "question": "田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？",
+  "comparison": "比较滴灌与喷灌，结局为水分利用效率。",
+  "query": "TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"",
+  "groups": {
+    "a": [
+      "drip irrigation",
+      "drip-irrigated",
+      "drip"
+    ],
+    "b": [
+      "sprinkler irrigation",
+      "sprinkler-irrigated",
+      "sprinkler"
+    ],
+    "outcome": [
+      "water use efficiency",
+      "water-use efficiency",
+      "WUE"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "title": "固定书架照片的文字识别误差",
+  "seed": "反光区域是否更容易出现字符错误？",
+  "context": "公开书页图像的重复拍摄",
+  "outcome": "每页字符错误率",
+  "keywords": [
+    "optical character recognition",
+    "OCR"
+  ],
+  "capabilities": [
+    "配对图像",
+    "人工转录参照"
+  ],
+  "constraints": [
+    "仅处理公开图像"
+  ]
+}
