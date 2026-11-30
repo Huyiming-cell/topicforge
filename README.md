@@ -54,6 +54,15 @@ The report distinguishes passages describing a comparison from additional readin
 
 ## Evidence and interpretation
 
+### Planned workflow for research proposals
+
+The first research task after case intake will be a five-year literature review for the case, before drafting or ranking candidates. The current alpha provides a quick topic sketch from supplied records and a limited public lookup. Its Word exports are discussion drafts. The following steps are planned acceptance criteria:
+
+1. Freeze the scope, rolling five-year window, sources, search terms and inclusion rules. Cover the related areas of the input individually as well as in combination. Track earlier foundational studies and direct precedents separately.
+2. Retrieve all pages of each registered search, reconcile counts, deduplicate and screen every record, including records with no abstract. Read every included study in full and record its population or model, comparison, outcome, limitations and source location. Record exclusions and unresolved access separately.
+3. Have an independent reviewer check for missing studies with other terms and citation tracing, and verify the claims that drive the choice of topic. A failed query, unprocessed record or unresolved relevant full text keeps the case at the literature-review stage. A completed review may yield zero topics.
+4. Bind the decision to the case, scope and evidence version. Apply it before browser, CLI or model generation and formal exports. Test missing later pages, absent abstracts, imported historical results, mismatched cases and a successfully reviewed case. A doctoral proposal additionally needs scientific design review and revision.
+
 Treat generated questions and literature matches as leads for researcher review. Before using an idea in a proposal or study, verify the source paper, study population, comparison, outcome, timing, feasibility, ethics, and relevant local requirements. A keyword match does not establish novelty, causal evidence, or scientific importance.
 
 Literature coverage depends on the search terms and the records available through Europe PMC. Open full text is available only for some records. The condition and outcome screen uses explicit terms and can miss synonyms or wording in another language.
@@ -132,6 +141,15 @@ node cli.js select run-ocr A
 - 可选连接用户本机 `127.0.0.1` 上的模型服务。
 
 ## 证据与解释
+
+### 下一版的选题流程
+
+收到实验室资料后，第一项研究工作是查阅输入所涉及的近五年相关文献。当前 alpha 可以从已有材料生成讨论初稿，公开检索仅提供少量线索。以下为下一版的验收要求。
+
+1. 构题前登记研究范围、滚动五年起止日、数据库、同义词与纳排标准。分开检索输入涉及的问题域，再查它们的交叉。五年以前的奠基研究和直接先例单列。
+2. 取完登记检索的全部分页并核对数量。跨库去重后逐条筛选，保留无摘要记录，逐篇查阅纳入研究的全文，定位其研究对象、对照、结果和限制。对排除与全文待取分别留痕。
+3. 由独立审查者使用另一组词和前后引文查漏，核对影响选题的论断。检索中断、筛读未完或相关全文待取得时只交付进度与缺口。完成查阅也允许没有值得推进的题目。
+4. 审查决定绑定到案例、范围和证据版本。页面、命令行、模型构题与正式导出共用这项判断。测试覆盖漏取后续分页、无摘要文献、历史材料、跨案例误用和可正常放行的案例。博士开题稿另须通过研究设计评审与复审。
 
 请把生成的问题和文献匹配结果作为待研究者核对的线索。将想法用于申请书或实验前，应回到原文核实研究对象、对照、结局、时间点、可行性、伦理和本地要求。词项匹配本身不能证明新颖性、因果证据或科学重要性。
 
