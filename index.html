@@ -173,7 +173,7 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
   </header>
   <main class="wrap">
     <div class="intro">
-      <div class="intro-text"><h1>课题工作台</h1><p>从实验室条件出发，生成候选方向，核对文献依据，形成导师讨论稿。</p></div>
+      <div class="intro-text"><h1>课题工作台</h1><p>填写研究条件，生成候选方向。每个方向都可以单独保存为一份 Word 开题报告。</p></div>
       <canvas id="contours" width="900" height="290" aria-hidden="true"></canvas>
     </div>
     <div class="grid">
@@ -222,7 +222,7 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
       </section>
     </div>
     <p id="msg" role="status" aria-live="polite" class="status"></p>
-    <section id="paper" class="panel paper" aria-label="导师讨论稿" hidden tabindex="-1"></section>
+    <section id="paper" class="panel paper" aria-label="课题文稿" hidden tabindex="-1"></section>
   </main>
   <footer class="wrap">示例中的实验室条件为虚构输入。文献观察与程序提出的假设分别列出。</footer>
   <script>'use strict';
@@ -727,6 +727,186 @@ function screenAbstracts(input, corpus) {
     formal_stage_passed:false}, corpus.articles.map(({id,title,url,abstract})=>({id,title,url,abstract})),{scope:'当前摘要库'});
 }
 if(typeof module!=='undefined'&&module.exports) module.exports={...module.exports,screenAbstracts};
+
+'use strict';
+
+// A report uses the selected candidate's evidence, including its exact model quotes.
+const TopicProposals = (() => {
+  const core = typeof module === 'object' && module.exports ? require('./core.js') : TopicForge;
+
+  function create(run, id) {
+    const discussion = core.discuss(run, id);
+    const card = run.candidates.find(item => item.id === id);
+    const input = run.input;
+    const review = discussion.prior_art.assessment;
+    const references = discussion.evidence.map(source => ({
+      title: source.title, url: source.url, locator: source.locator, level: source.level
+    }));
+    const background = discussion.evidence.map((source, i) => source.finding + ' [' + (i + 1) + ']');
+    const gap = [card.gap];
+    if (review) {
+      let index = references.findIndex(source => source.url === review.url);
+      if (index < 0) {
+        const papers = [...(discussion.prior_art.retrieved || []), ...discussion.prior_art.matches, ...(discussion.prior_art.leads || [])];
+        const paper = papers.find(item => item.url === review.url);
+        references.push({title: paper?.title || '本次核读的文献', url: review.url, level: '读者核读记录', locator: review.locator});
+        index = references.length - 1;
+      }
+      gap.push('本次核读记录认为两项研究的关系为“' + review.relation + '”。' + review.known + ' [' + (index + 1) + '，' + review.locator + ']');
+      gap.push('据此需要进一步回答的问题为“' + review.remaining + '”');
+    } else {
+      gap.push('本题与已有工作的具体差别仍待核读。优先核对原研究的对象、比较条件和主要指标。');
+    }
+
+    const dependencies = card.missing.length ? '先确认' + card.missing.join('、') + '。' : '先清点独立观测单位，核对两种条件下的记录能否比较。';
+    const products = {
+      '条件比较': '形成分层比较表，列出各层的独立样本数、主要指标、差值和估计区间。表中另列各层可比的观测范围。',
+      '迁移验证': '形成开发资料与留出资料的并列结果表，给出冻结判读标准后在新单元上的表现及估计区间。',
+      '独立复核': '形成原研究与本地复核的对照表，列出对象、结局定义、估计值和区间，说明哪些结果可以直接比较。',
+      '测量稳健性': '形成配对差值图与缺测清单，标出改变测量口径后判断发生变化的观测单位。'
+    };
+    const sections = [
+      ['立题依据与已有研究', background],
+      ['拟解决的问题与可能贡献', gap],
+      ['工作假设', [card.hypothesis]],
+      ['研究设计与主要指标', [card.contrast, card.readout]],
+      ['可行性与资源约束', [
+        input.capabilities.length ? '案例申报的可用条件包括' + input.capabilities.join('、') + '。' : '已有条件待研究者补充。',
+        input.constraints.length ? '开展本题需考虑以下限制。' + input.constraints.join('、') + '。' : '案例尚未登记资源限制。',
+        dependencies
+      ]],
+      ['工作安排与阶段产出', [
+        '第一阶段形成一份可比性记录，核对研究对象、主要指标、观测单位和可用资料，并标出缺失项。',
+        '第二阶段按上述对照完成初步比较，记录各条件的独立样本数、主要指标估计值和不确定性，再依据实际变异确定所需样本。',
+        '第三阶段复查结果是否受到以下因素影响。' + card.alternative + ' 汇总可复查的结果和适用条件。'
+      ]],
+      ['预期成果与结果判读', [
+        products[card.kind] || '形成一份按预定比较条件整理的结果表，保留观测数、主要指标及其估计区间。',
+        '若结果符合假设，记录它在哪些对象和条件下成立。若差异很小或方向相反，结合估计区间判断数据能排除多大的变化。'
+      ]],
+      ['暂停条件与待定事项', [card.stop, '样本量、起止日期与预算待结合可用资源和先导资料确定。']]
+    ];
+    return {id, title: card.title, caseTitle: input.title, question: card.question,
+      note: run.engine === 'synthetic-interface-fixture' ? '合成演示案例，文献与观测均为虚构。' : '',
+      sections, references};
+  }
+
+  function filename(report) {
+    if (!/^[A-Z]$/.test(report.id)) throw Error('候选编号无效');
+    const clean = Array.from(report.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim()).slice(0, 55).join('').trim();
+    return '方向' + report.id + '_' + (clean || '候选课题') + '_开题报告.docx';
+  }
+  return {create, filename};
+})();
+if (typeof module === 'object' && module.exports) module.exports = TopicProposals;
+
+'use strict';
+
+// Both Word documents and the multi-report download use uncompressed ZIP archives.
+const ProposalWord = (() => {
+  const encoder = new TextEncoder();
+  const crcTable = Uint32Array.from({length: 256}, (_, index) => {
+    let value = index;
+    for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
+    return value;
+  });
+  function join(parts) {
+    const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+    let offset = 0;
+    for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+    return bytes;
+  }
+  function archive(entries) {
+    const local = [], directory = [];
+    let offset = 0;
+    for (const [name, content] of entries) {
+      const path = encoder.encode(name);
+      const bytes = typeof content === 'string' ? encoder.encode(content) : content;
+      let crc = 0xffffffff;
+      for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
+      const header = new Uint8Array(30);
+      const h = new DataView(header.buffer);
+      h.setUint32(0, 0x04034b50, true);
+      h.setUint16(4, 20, true);
+      h.setUint16(6, 0x0800, true); // UTF-8 filenames.
+      h.setUint16(12, 33, true); // 1980-01-01 in DOS date format.
+      h.setUint32(14, ~crc, true);
+      h.setUint32(18, bytes.length, true);
+      h.setUint32(22, bytes.length, true);
+      h.setUint16(26, path.length, true);
+      local.push(header, path, bytes);
+      const central = new Uint8Array(46);
+      const c = new DataView(central.buffer);
+      c.setUint32(0, 0x02014b50, true);
+      c.setUint16(4, 20, true);
+      central.set(header.subarray(4, 30), 6);
+      c.setUint32(42, offset, true);
+      directory.push(central, path);
+      offset += header.length + path.length + bytes.length;
+    }
+    const index = join(directory), end = new Uint8Array(22);
+    const e = new DataView(end.buffer);
+    e.setUint32(0, 0x06054b50, true);
+    e.setUint16(8, entries.length, true);
+    e.setUint16(10, entries.length, true);
+    e.setUint32(12, index.length, true);
+    e.setUint32(16, offset, true);
+    return join([...local, index, end]);
+  }
+
+  const esc = text => String(text).replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const mainType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+  const rel = (id, type, target, external = false) => '<Relationship Id="' + id + '" Type="' + office + '/' + type + '" Target="' + esc(target) + '"' + (external ? ' TargetMode="External"' : '') + '/>';
+  const rels = items => declaration + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + items.join('') + '</Relationships>';
+  const fonts = '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Microsoft YaHei"/>';
+  function style(id, size, color, before, after, heading = false) {
+    return '<w:style w:type="paragraph" w:styleId="' + id + '"><w:name w:val="' + id + '"/><w:pPr>' +
+      (heading ? '<w:keepNext/><w:keepLines/>' : '') + '<w:spacing w:before="' + before + '" w:after="' + after + '" w:line="270" w:lineRule="auto"/>' +
+      (id === 'Heading1' ? '<w:outlineLvl w:val="0"/>' : '') + '</w:pPr><w:rPr>' + fonts + (heading ? '<w:b/>' : '') +
+      '<w:color w:val="' + color + '"/><w:sz w:val="' + size + '"/></w:rPr></w:style>';
+  }
+  const styles = declaration + '<w:styles xmlns:w="' + word + '">' + [
+    style('Normal', 23, '232B31', 0, 75), style('Title', 38, '111111', 60, 120, true),
+    style('Heading1', 28, '245952', 155, 55, true), style('Source', 21, '3A4951', 0, 65),
+    style('Caption', 21, '475A61', 0, 50)
+  ].join('') + '</w:styles>';
+  const textRun = value => '<w:r><w:t xml:space="preserve">' + esc(value) + '</w:t></w:r>';
+  const para = (value, styleId = 'Normal') => '<w:p><w:pPr><w:pStyle w:val="' + styleId + '"/></w:pPr>' + textRun(value) + '</w:p>';
+
+  function docx(report) {
+    const relations = [rel('styles', 'styles', 'styles.xml')];
+    const body = [para('开题报告  ·  导师讨论初稿  /  方向 ' + report.id, 'Caption'), para(report.title, 'Title'),
+      para(report.caseTitle, 'Caption'), para(report.question)];
+    if (report.note) body.push(para(report.note, 'Caption'));
+    for (const [heading, paragraphs] of report.sections) {
+      body.push(para(heading, 'Heading1'), ...paragraphs.map(value => para(value)));
+    }
+    body.push(para('参考资料', 'Heading1'));
+    report.references.forEach((source, i) => {
+      const label = '[' + (i + 1) + '] ' + source.title;
+      const details = [source.level, source.locator].filter(Boolean).join(' · ');
+      const rid = 'ref' + (i + 1);
+      if (/^https:\/\//i.test(source.url)) {
+        relations.push(rel(rid, 'hyperlink', source.url, true));
+        body.push('<w:p><w:pPr><w:pStyle w:val="Source"/></w:pPr><w:hyperlink r:id="' + rid + '">' + textRun(label) + '</w:hyperlink>' + textRun('　' + details) + '</w:p>');
+      } else body.push(para(label + '　' + details, 'Source'));
+    });
+    const document = declaration + '<w:document xmlns:w="' + word + '" xmlns:r="' + office + '"><w:body>' + body.join('') +
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1240" w:bottom="1050" w:left="1240"/></w:sectPr></w:body></w:document>';
+    const types = declaration + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="' + mainType + 'document.main+xml"/>' +
+      '<Override PartName="/word/styles.xml" ContentType="' + mainType + 'styles+xml"/></Types>';
+    return archive([['[Content_Types].xml', types], ['_rels/.rels', rels([rel('document', 'officeDocument', 'word/document.xml')])],
+      ['word/document.xml', document], ['word/styles.xml', styles], ['word/_rels/document.xml.rels', rels(relations)]]);
+  }
+  return {docx, archive};
+})();
+if (typeof module === 'object' && module.exports) module.exports = ProposalWord;
 </script>
   <script>const initialLibrary=[{"id":"PM-RH","title":"Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor","url":"https://doi.org/10.5194/amt-14-4617-2021","tags":["PM2.5","PurpleAir","颗粒物"],"factor":"相对湿度","scope":"美国多地区 PurpleAir 与参比监测的共址比较","finding":"作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。","needs":["相对湿度","参比"],"level":"原始研究，摘要与结果节选","locator":"Abstract"},{"id":"PM-SMOKE","title":"Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/","tags":["PM2.5","颗粒物","烟霾"],"factor":"烟霾暴露情境","scope":"野火烟雾期间传感器和参比仪器共址测量","finding":"作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。","needs":["烟霾标记","参比"],"level":"原始研究，方法与讨论节选","locator":"Methods / Discussion"},{"id":"STEP-CARRY","title":"How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study","url":"https://doi.org/10.2196/10418","tags":["计步","步数","iPhone","step count"],"factor":"手机携带习惯","scope":"日常生活中 iPhone 计步与计步器对照","finding":"作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。","needs":["佩戴日志","对照计步"],"level":"原始研究，摘要","locator":"Abstract / Results"},{"id":"STEP-TASK","title":"Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types","url":"https://doi.org/10.3390/ijerph17249314","tags":["计步","步数","step count","加速度计"],"factor":"步行任务类型","scope":"连续步行、间歇步行及日常活动任务","finding":"研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。","needs":["任务标注","对照计步"],"level":"原始研究，摘要与讨论节选","locator":"Abstract / Discussion"}];const exampleCases=[{"id":"air","title":"社区低成本颗粒物传感器的跨站点偏差","seed":"已有湿度校正是否能迁移到另一处站点？","context":"社区的独立留出站点","outcome":"相对参比仪器的 PM2.5 测量偏差","keywords":["PM2.5","颗粒物","PurpleAir"],"capabilities":["参比仪器共址记录","相对湿度时间序列","站点编号"],"constraints":["只使用历史记录","部分时段缺参考值"]},{"id":"steps","title":"校园步数记录在日常活动中的可靠性","seed":"","context":"校园日常活动记录","outcome":"手机与对照计步之间的步数差","keywords":["计步","步数","加速度计"],"capabilities":["加速度计记录","任务标注","对照计步","佩戴日志"],"constraints":["仅使用虚构的汇总记录","无连续视频"]}];const classificationExample={"topic":{"title":"Synthetic classification comparison","question":"In this fictional example, how do two evaluation splits affect an illustrative classification metric?","comparison":"Compare random and group-separated evaluation splits using the same fictional dataset.","first_check":"This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional classification records","outcome":"illustrative classification metric","keywords":["synthetic example","classification"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional classification evaluation split","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic classification study used for interface testing","url":"https://example.org/topicforge/classification-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two evaluation splits and records an illustrative classification metric.","basis":"Synthetic fixture for interface testing","context":"No real dataset, model result, or published finding is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"The synthetic experiment compares random and group-separated splits.","locator":"Synthetic Methods"},"result":{"text":"The illustrative metric is included only to demonstrate evidence rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table A","caption":"Illustrative random-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-a"},{"label":"Synthetic Table B","caption":"Illustrative group-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-b"}],"review":false}}],"proposed":"Compare random and group-separated evaluation splits using the same fictional dataset."}};const fieldExample={"topic":{"title":"Synthetic field-observation comparison","question":"In this fictional example, do observations from two time windows differ on an illustrative measurement?","comparison":"Compare fictional early and late observation windows using the same measurement definition.","first_check":"This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional field records","outcome":"illustrative measurement","keywords":["synthetic example","field observation"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional field observation comparison","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic field study used for interface testing","url":"https://example.org/topicforge/field-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two fictional observation windows and records one illustrative outcome.","basis":"Synthetic fixture for interface testing","context":"No experiment, participant, or published result is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"Fictional records were grouped into early and late observation windows.","locator":"Synthetic Methods"},"result":{"text":"An illustrative value appears here only to demonstrate result rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table 1","caption":"Illustrative table caption for the interface demo.","basis":"Synthetic fixture","url":"https://example.org/topicforge/field-fixture#table1"}],"review":false}}],"proposed":"Compare fictional early and late observation windows using the same measurement definition."}};</script>
   <script>const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
@@ -838,6 +1018,7 @@ const $=id=>document.getElementById(id);
 const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+let selectedView='memo';
 // Decorative relief, drawn once from a mathematical surface. It uses no case data.
 function drawContours(canvas) {
   const ctx=canvas.getContext('2d');
@@ -934,7 +1115,7 @@ function priorDetails(card) {
   }
   function update(report) {
     card.prior_art=report;refresh();
-    if(selected?.id===card.id) choose(card.id,false);
+    if(selected?.id===card.id) choose(card.id,false,selectedView);
   }
   const field=el('input');field.maxLength=400;field.value=card.prior_art.query || '';
   const fieldLabel=el('label','公开检索词（发送至 Europe PMC）');fieldLabel.append(field);
@@ -1031,13 +1212,40 @@ function loadSavedRun(snapshot,c,synthetic=false){
         /^Abstract/i.test(snapshot.prior_art.matches[0].locator)?'摘要摘录':'正文摘录'}]};
   renderRun();
 }
-function choose(id,focus=true){
-  const d=TopicForge.discuss(run,id);if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
+function showProposal(id,box){
+  const report=TopicProposals.create(run,id);
+  box.replaceChildren(el('div','方向 '+id+' · 开题报告 · 导师讨论初稿','meta'),el('h2',report.title),
+    el('p',report.caseTitle,'meta'),el('blockquote',report.question));
+  if(report.note)box.append(el('p',report.note));
+  for(const [heading,paragraphs] of report.sections){
+    box.append(el('h3',heading),...paragraphs.map(text=>el('p',text)));
+  }
+  box.append(el('h3','参考资料'));
+  for(const [i,source] of report.references.entries()){
+    const p=el('p'),link=el('a','['+(i+1)+'] '+source.title);
+    link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
+    p.append(link,el('br'),document.createTextNode([source.level,source.locator].filter(Boolean).join(' · ')));box.append(p);
+  }
+  const actions=el('div',undefined,'actions');
+  actions.append(button('保存 Word 开题报告',()=>download(TopicProposals.filename(report),ProposalWord.docx(report),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),'primary'),button('打印开题报告',()=>window.print()));
+  box.append(actions);
+}
+function choose(id,focus=true,view='memo'){
+  selectedView=view;
+  if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
   for(const card of $('output').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);
-  const box=$('paper');box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
+  const box=$('paper');
+  if(view==='proposal')showProposal(id,box);
+  else showMemo(id,box);
+  box.hidden=false;if(focus){box.focus();box.scrollIntoView({block:'start'});msg('已选择方向 '+id+'。');}
+}
+function showMemo(id,box){
+  const d=TopicForge.discuss(run,id);
+  box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
   for(const r of d.evidence)box.append(ref(r));
   box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
-  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);box.hidden=false;if(focus){box.focus();box.scrollIntoView({block:'start'});msg('已选择方向 '+id+'。');}
+  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);
 }
 function generate(){
   invalidate();run=Array.isArray(library)?TopicForge.makeRun(form(),library):screenAbstracts(form(),library);
@@ -1056,7 +1264,15 @@ function renderRun(){
       card.append(head,el('p',c.question,'question'));
       const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
-      const act=el('div',undefined,'actions');act.append(button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
+      const act=el('div',undefined,'actions');act.append(button('查看方向 '+c.id+' 的开题报告',()=>choose(c.id,true,'proposal'),'primary'),
+        button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
+    output.append(button('下载全部开题报告（每题一份 Word）',()=>{
+      const entries=run.candidates.map(card=>{
+        const report=TopicProposals.create(run,card.id);
+        return [TopicProposals.filename(report),ProposalWord.docx(report)];
+      });
+      download('TopicForge-开题报告.zip',ProposalWord.archive(entries),'application/zip');
+    }));
   }
   output.append(button('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }

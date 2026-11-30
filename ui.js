@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+let selectedView='memo';
 // Decorative relief, drawn once from a mathematical surface. It uses no case data.
 function drawContours(canvas) {
   const ctx=canvas.getContext('2d');
@@ -99,7 +100,7 @@ function priorDetails(card) {
   }
   function update(report) {
     card.prior_art=report;refresh();
-    if(selected?.id===card.id) choose(card.id,false);
+    if(selected?.id===card.id) choose(card.id,false,selectedView);
   }
   const field=el('input');field.maxLength=400;field.value=card.prior_art.query || '';
   const fieldLabel=el('label','公开检索词（发送至 Europe PMC）');fieldLabel.append(field);
@@ -196,13 +197,40 @@ function loadSavedRun(snapshot,c,synthetic=false){
         /^Abstract/i.test(snapshot.prior_art.matches[0].locator)?'摘要摘录':'正文摘录'}]};
   renderRun();
 }
-function choose(id,focus=true){
-  const d=TopicForge.discuss(run,id);if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
+function showProposal(id,box){
+  const report=TopicProposals.create(run,id);
+  box.replaceChildren(el('div','方向 '+id+' · 开题报告 · 导师讨论初稿','meta'),el('h2',report.title),
+    el('p',report.caseTitle,'meta'),el('blockquote',report.question));
+  if(report.note)box.append(el('p',report.note));
+  for(const [heading,paragraphs] of report.sections){
+    box.append(el('h3',heading),...paragraphs.map(text=>el('p',text)));
+  }
+  box.append(el('h3','参考资料'));
+  for(const [i,source] of report.references.entries()){
+    const p=el('p'),link=el('a','['+(i+1)+'] '+source.title);
+    link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
+    p.append(link,el('br'),document.createTextNode([source.level,source.locator].filter(Boolean).join(' · ')));box.append(p);
+  }
+  const actions=el('div',undefined,'actions');
+  actions.append(button('保存 Word 开题报告',()=>download(TopicProposals.filename(report),ProposalWord.docx(report),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),'primary'),button('打印开题报告',()=>window.print()));
+  box.append(actions);
+}
+function choose(id,focus=true,view='memo'){
+  selectedView=view;
+  if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
   for(const card of $('output').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);
-  const box=$('paper');box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
+  const box=$('paper');
+  if(view==='proposal')showProposal(id,box);
+  else showMemo(id,box);
+  box.hidden=false;if(focus){box.focus();box.scrollIntoView({block:'start'});msg('已选择方向 '+id+'。');}
+}
+function showMemo(id,box){
+  const d=TopicForge.discuss(run,id);
+  box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
   for(const r of d.evidence)box.append(ref(r));
   box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
-  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);box.hidden=false;if(focus){box.focus();box.scrollIntoView({block:'start'});msg('已选择方向 '+id+'。');}
+  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);
 }
 function generate(){
   invalidate();run=Array.isArray(library)?TopicForge.makeRun(form(),library):screenAbstracts(form(),library);
@@ -221,7 +249,15 @@ function renderRun(){
       card.append(head,el('p',c.question,'question'));
       const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
-      const act=el('div',undefined,'actions');act.append(button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
+      const act=el('div',undefined,'actions');act.append(button('查看方向 '+c.id+' 的开题报告',()=>choose(c.id,true,'proposal'),'primary'),
+        button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
+    output.append(button('下载全部开题报告（每题一份 Word）',()=>{
+      const entries=run.candidates.map(card=>{
+        const report=TopicProposals.create(run,card.id);
+        return [TopicProposals.filename(report),ProposalWord.docx(report)];
+      });
+      download('TopicForge-开题报告.zip',ProposalWord.archive(entries),'application/zip');
+    }));
   }
   output.append(button('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }

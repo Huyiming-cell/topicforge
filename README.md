@@ -14,7 +14,7 @@ Requirements: Node.js 22 or newer. No npm packages are required.
 node build.js
 ```
 
-Open `index.html` in a browser. The workbench starts with an empty case. Enter your own information, select an example, or import a case JSON file. Generate candidates, expand their evidence, and export a discussion memo. Two saved examples demonstrate the interface using synthetic records. The irrigation example links to a published study.
+Open `index.html` in a browser. Enter a case or select an example, then generate candidates. Open any candidate’s research proposal to read, print or save its editable Word draft. The batch download is a ZIP containing one Word file per candidate. A shorter discussion memo is also available. Two saved examples use synthetic records. The irrigation example links to a published study.
 
 ## Try the command line
 
@@ -23,6 +23,7 @@ Generate candidate questions from an example and the included evidence cards:
 ```sh
 node cli.js run examples/air.json run-air
 node cli.js select run-air A
+node cli.js proposals run-air air-proposals
 ```
 
 Search Europe PMC for public abstracts, then screen them against an example case:
@@ -48,7 +49,7 @@ The report distinguishes passages describing a comparison from additional readin
 - Matches case terms to local evidence cards or a supplied abstract collection.
 - Screens retrieved papers for explicit condition A, condition B, and outcome terms, and shows the text and location behind each match.
 - Keeps methods, results, abstract text, and figure or table references in separate evidence fields.
-- Exports candidate records and supervisor-discussion notes as JSON or Markdown.
+- Builds a separate research proposal for each candidate from its question, comparison, resources, evidence and any recorded reading assessment. Exports Word proposals, JSON candidate records and Markdown discussion notes.
 - Offers an optional adapter for a model service listening on `127.0.0.1`.
 
 ## Evidence and interpretation
@@ -98,7 +99,7 @@ The project is released under the MIT License. Sample literature cards include s
 node build.js
 ```
 
-用浏览器打开 `index.html`，从空白案例开始。可直接填写条件、选择示例或导入案例 JSON。生成课题后，点开卡片查看依据，选择一个方向即可导出讨论稿。两份合成示例演示核读流程，滴灌与喷灌示例附有论文原文链接。
+用浏览器打开 `index.html`，填写条件或选择一个示例，点击「生成候选课题」。点「查看方向 A 的开题报告」可阅读、打印或保存可编辑的 Word 初稿。想一次拿到所有方向，点「下载全部开题报告（每题一份 Word）」，解压后每个文件对应一道题。需要简短组会材料时也可导出导师讨论稿。两份合成示例演示核读流程，滴灌与喷灌示例附有论文原文链接。
 
 ## 运行命令行
 
@@ -107,6 +108,7 @@ node build.js
 ```sh
 node cli.js run examples/air.json run-air
 node cli.js select run-air A
+node cli.js proposals run-air air-proposals
 ```
 
 检索 Europe PMC 公开摘要，再结合示例案例进行筛选：
@@ -126,7 +128,7 @@ node cli.js select run-ocr A
 - 将案例词项与本地资料卡或导入的摘要集合匹配。
 - 按条件 A、条件 B 和观察指标筛查公开检索结果，并展示对应原文和位置。
 - 分开展示方法、结果、摘要以及图表线索。
-- 将候选与导师讨论稿导出为 JSON 或 Markdown。
+- 每题形成一份 Word 开题初稿，包含立题依据、拟解决的问题、研究设计、资源条件、工作安排、结果判读和来源。核读笔记随对应方向进入报告。候选记录和简短讨论稿也可分别保存为 JSON 和 Markdown。
 - 可选连接用户本机 `127.0.0.1` 上的模型服务。
 
 ## 证据与解释

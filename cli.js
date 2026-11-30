@@ -6,7 +6,7 @@ const {findPriorArt}=require('./public-search.js');
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
 const json=x=>JSON.stringify(x,null,2)+'\n';
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
-const usage='node cli.js run CASE.json NEW_DIR [EVIDENCE.json]\nnode cli.js select RUN_DIR OPTION\nnode cli.js discover CASE.json NEW_DIR "公开检索词"\nnode cli.js lookup "公开检索词" NEW_SOURCES.json\nnode cli.js model CASE.json SOURCES.json NEW_DIR MODEL_NAME [LOCAL_PORT]';
+const usage='node cli.js run CASE.json NEW_DIR [EVIDENCE.json]\nnode cli.js select RUN_DIR OPTION\nnode cli.js proposals RUN_DIR NEW_DIR\nnode cli.js discover CASE.json NEW_DIR "公开检索词"\nnode cli.js lookup "公开检索词" NEW_SOURCES.json\nnode cli.js model CASE.json SOURCES.json NEW_DIR MODEL_NAME [LOCAL_PORT]';
 function saveRun(dir,input,library,run){
   fs.mkdirSync(dir); // A second writer or reused run ID must fail before any write.
   const files={'case.json':json(input),'sources.json':json(library),'run.json':json(run)};
@@ -51,12 +51,24 @@ async function main([cmd,...a]){
     saveRun(dir,input,library,run);
     console.log(run.status, ...run.candidates.map(c=>'\n'+c.id+' '+c.title));return;
   }
-  if(cmd==='select' && a.length===2){
+  if((cmd==='select' || cmd==='proposals') && a.length===2){
     const [dir,choice]=a, manifest=read(path.join(dir,'manifest.json'));
     for(const k of ['case.json','sources.json','run.json']){
       if(digest(fs.readFileSync(path.join(dir,k)))!==manifest.hashes[k]) throw Error('运行文件不完整或已更改：'+k);
     }
-    const run=read(path.join(dir,'run.json')), id=choice.toUpperCase();
+    const run=read(path.join(dir,'run.json'));
+    if(cmd==='proposals'){
+      const proposals=require('./proposal.js'),word=require('./proposal-word.js');
+      if(!run.candidates.length)throw Error('本次运行尚无候选课题');
+      const files=run.candidates.map(({id})=>{
+        const report=proposals.create(run,id);
+        return [proposals.filename(report),word.docx(report)];
+      });
+      fs.mkdirSync(choice);
+      for(const [name,bytes] of files)fs.writeFileSync(path.join(choice,name),bytes,{flag:'wx'});
+      console.log(files.length+' 份 Word 开题报告已保存至',choice);return;
+    }
+    const id=choice.toUpperCase();
     if(!/^[A-E]$/.test(id))throw Error('候选编号无效');
     const report=core.markdown(run,id), dest=path.join(dir,'selection-'+id);
     fs.mkdirSync(dest);
