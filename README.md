@@ -1,179 +1,85 @@
 # TopicForge
 
-**A local-first research-topic workbench for turning an early idea into structured questions, comparison plans, and evidence leads.**
+TopicForge is a local-first research workbench. Enter a research setting, available resources and an optional idea. The first research task is a rolling five-year literature review. The workbench shows what was searched, how each study was screened and which findings support each proposed question. The interface and generated documents are in Chinese.
 
-TopicForge is an early alpha. Its default candidate generator uses transparent rules. An optional adapter can call a model service running on the user's own computer. Public literature lookup runs only after the user submits a search query.
+**快速试用**　下载仓库 ZIP 并解压，双击 `index.html`。新案例从「文献调研」开始。以前保存的示例可单独浏览。命令行需要 Node.js 22 或更高版本，无须安装项目依赖。
 
-Download the repository ZIP, extract it, and open `index.html` to try the workbench offline. The interface is in Chinese. Node.js is needed for the CLI and rebuilding the page.
+## 从输入到候选
 
-## Try the browser workbench
+1. **登记范围。** 写明研究对象、平台、条件和想法，再登记截止日、纳排标准及可公开的检索词。分别覆盖对象、平台、应用情境及其交叉，补入别名。按学科写明语言、文献类型等范围限制。每个库每行一条检索式。Europe PMC 支持其检索语法，Crossref 使用书目文本匹配或精确的 `doi:10.…`。
+2. **取完登记路径。** 工作台查询 Europe PMC 和 Crossref 的所有结果页，对齐每条路径的命中数，按 DOI、PMID 等标识合并。无摘要的题录也进入筛读。网页可导出进度，随后在网页或命令行恢复。命令行每完成一页自动保存。
+3. **逐篇筛读。** 每条去重记录都要有去向。明确符合预设排除标准的研究记录理由。相关或仍有疑问的研究查全文。纳入卡保存研究对象、实际比较、终点、结果、限制、全文来源和原文位置。可使用本机模型批量筛读，也可在工作台录入由研究者或其他 AI 核读的材料。全文缺失、模型无法处理或证据摘录核对失败的记录继续待处理。
+4. **独立查漏并交付综述。** 让另一名研究者或 AI 从案例输入另拟检索词，通过已知相关论文及前后向引文核对覆盖，逐项复核决定选题的主张。可实跑补查，并将新检索路径加入新版本。记录最接近的工作、相反结果、漏项的处置和停止理由，下载调研报告。还有漏项时继续查阅。
+5. **构题。** 仅在全部登记检索完成、所有记录处理完、纳入研究有完整阅读卡、独立查漏登记完成且版本一致后，各入口才允许构题。默认规则从经复核的实际比较提出独立复核问题，也可用本机模型生成不同问题。完成调研后允许产生零个方向。每题可导出一份讨论用 Word 初稿。博士开题仍需针对所选方向完成创新性、方法与资源评审，经修订后复审。
 
-Requirements: Node.js 22 or newer. No npm packages are required.
+## 命令行试用
 
-```sh
-node build.js
-```
+用公开空气传感器案例运行检索。示例固定了截止日以便重现，用于新调研时可更新范围文件。结果页来自实时数据库，重复检索时命中数可能变化。
 
-Open `index.html` in a browser. Enter a case or select an example, then generate candidates. Open any candidate’s research proposal to read, print or save its editable Word draft. The batch download is a ZIP containing one Word file per candidate. A shorter discussion memo is also available. Two saved examples use synthetic records. The irrigation example links to a published study.
+~~~sh
+node cli.js review-init examples/air.json examples/air-review-scope.json air-review.json
+node cli.js review-fetch air-review.json
+node cli.js review-report air-review.json progress.md
+~~~
 
-## Try the command line
+在工作台点「恢复调研进度」打开 `air-review.json` 可以查看范围、筛读记录和剩余工作。即使两个数据库均取完全部页，尚有研究待判时仍会停在文献调研。
 
-Generate candidate questions from an example and the included evidence cards:
+网络中断后可再次执行 `review-fetch`。若数据库计数已变或游标过期，用新文件按原范围重新登记检索，保留两次结果以核对差异。强制结束进程后如有残留的 `.lock` 文件，先确认其中记录的进程和其他写入者均已停止，再移除该锁文件恢复。
 
-```sh
-node cli.js run examples/air.json run-air
+### AI 批量筛读
+
+使用支持兼容聊天接口和 JSON 响应的本机模型服务。替换下方模型名、端口和可选全文目录。命令行逐条保存筛读进度。
+
+~~~sh
+node cli.js review-read air-review.json YOUR_MODEL 8080
+node cli.js review-retry air-review.json
+node cli.js review-read air-review.json YOUR_MODEL 8080 ./fulltexts
+~~~
+
+程序优先读取指定目录中以记录编号命名的合法 UTF-8 全文（如 `R-….txt`），或用 PMCID 向 Europe PMC 获取开放全文。使用本地文件时，请在开头保留真实题名、DOI 或 PMID。模型产生的纳入卡记录段落号和可逐字回查的摘录。没有本机服务时，可以用 `review-decide REVIEW.json RECORD_ID DECISION.json` 录入独立完成的筛读结果。纳入决定的字段为 `status: "include"`、`reason`、`fulltext`、`locator`、`model`（研究对象）、`comparison`、`outcome`、`finding`、`limitations`。排除项记录 `status: "exclude"` 和满足纳排标准的具体理由。
+
+### 添加独立查漏的证据
+
+另拟的 `supplement.json` 记录核查者标识 `reviewer`、补充路线数组 `routes`（每项含 `source` 和 `query`），可附查引得到的 `knownDois`。例如从近邻论文的参考文献找到一篇研究后，用 DOI 做已知文献找回测试。按主题改写的同义词检索和已知文献检查回答不同的问题。
+
+~~~sh
+node cli.js review-challenge air-review.json examples/air-review-challenge.json check.json
+node cli.js review-extend air-review.json check.json air-review-v2.json
+node cli.js review-fetch air-review-v2.json
+~~~
+
+查漏包列出与原库的重叠、新发现及已知论文的找回情况。扩展保留原文件，新版继承原检索和既有筛读，追加检索及新结果需要处理。类型、语言或研究问题等实质范围发生变化时，用新的范围文件重新登记。查漏发现的五年窗口以前的直接先例可在 `nearest` 中列出其出处与影响。
+
+在全部筛读完成后，使用工作台「独立查漏与调研结论」填写核查记录，或先运行 `node cli.js review-audit-draft air-review-v2.json audit.json` 创建带证据版本的空表，交给独立核查者填写。增补研究或修改阅读结论后，需要重新出表核查。审查文件包含 `reviewer`、`method`、`findings`、`conclusion`、`stateOfField`、`nearest`、`conflicts`、`checkedIds`（已独立核对的记录编号）和 `unresolved`（未处理漏项数）。可设 `topicDisposition: "no_topics"` 结束本轮。
+
+~~~sh
+node cli.js review-seal air-review-v2.json audit.json
+node cli.js review-report air-review-v2.json review.md
+node cli.js run examples/air.json run-air air-review-v2.json
 node cli.js select run-air A
 node cli.js proposals run-air air-proposals
-```
+~~~
 
-Search Europe PMC for public abstracts, then screen them against an example case:
+`select` 和 `proposals` 用于有候选的运行。也可用 `node cli.js model examples/air.json air-review-v2.json model-run YOUR_MODEL 8080` 从已复核材料构题。输出目录和新报告文件需要使用新名称。每次构题保存案例、证据、候选和 SHA-256 文件清单。查看全部命令可运行 `node cli.js --help`。
 
-```sh
-node cli.js discover examples/ocr.json run-ocr "optical character recognition AND document"
-node cli.js select run-ocr A
-```
+## What the release verifies
 
-The output directory must be new. A run stores the input case, evidence snapshot, generated candidates, and a SHA-256 manifest so later changes can be detected.
+The public PurpleAir trial retrieved 298 Europe PMC records and 72 Crossref records with the example scope, yielding 343 distinct records. An independent citation check recovered one field study missing from that search. Adding it produced a 344-record review with one full-text card and 343 pending decisions. Both generation commands stopped at that point. This is a reproducible example of detecting a missed study. Index contents and counts can change. [Missed field study](https://doi.org/10.5194/amt-15-3315-2022) · [Study read in full](https://doi.org/10.3390/s22249669)
 
-To screen one topic with explicit comparison terms, run:
+- Both the browser and CLI validate the same case, scope, five-year window, page counts, dispositions, full-text cards and independent audit record before generating candidates. Subsequent edits invalidate the recorded decision.
+- The registered sources are Europe PMC and Crossref. Source overlap, search vocabulary, language and full-text access affect coverage. Registration and a local hash can establish file consistency. A researcher's or agent's judgment, the independence of the review, and the scientific support for a claim still require inspection of the underlying materials.
+- The optional reader checks exact excerpts against retrieved paragraphs. A fast public lookup remains available via `lookup` or `prior-art`. Those results are reading leads. Saved historical and synthetic examples have their own, labelled viewing path.
+- Performance validation to date covers retrieved pages, screening records and software behavior. Researcher productivity and the scientific quality of doctoral proposals are separate evaluation objectives.
 
-```sh
-node cli.js prior-art examples/irrigation-topic.json "drip irrigation AND sprinkler irrigation AND water use efficiency" irrigation-report.json
-```
+## Privacy, development and license
 
-The report distinguishes passages describing a comparison from additional reading where both conditions and the outcome appear in the title or abstract. Each lead links back to the paper.
+The workbench has no application server or analytics. Registered public queries and dates go to their respective literature databases. PDF/text handling, evidence files and model calls stay on the host except for requests to fetch open literature. The model adapter calls the chosen port on `127.0.0.1`. Only enter information suitable for publication into public query fields. Keep private case files, legally obtained full text and model outputs outside the public repository.
 
-## What it does
-
-- Turns a case description, available resources, constraints, and a researcher-provided seed into structured candidate questions.
-- Matches case terms to local evidence cards or a supplied abstract collection.
-- Screens retrieved papers for explicit condition A, condition B, and outcome terms, and shows the text and location behind each match.
-- Keeps methods, results, abstract text, and figure or table references in separate evidence fields.
-- Builds a separate research proposal for each candidate from its question, comparison, resources, evidence and any recorded reading assessment. Exports Word proposals, JSON candidate records and Markdown discussion notes.
-- Offers an optional adapter for a model service listening on `127.0.0.1`.
-
-## Evidence and interpretation
-
-### Planned workflow for research proposals
-
-The first research task after case intake will be a five-year literature review for the case, before drafting or ranking candidates. The current alpha provides a quick topic sketch from supplied records and a limited public lookup. Its Word exports are discussion drafts. The following steps are planned acceptance criteria:
-
-1. Freeze the scope, rolling five-year window, sources, search terms and inclusion rules. Cover the related areas of the input individually as well as in combination. Track earlier foundational studies and direct precedents separately.
-2. Retrieve all pages of each registered search, reconcile counts, deduplicate and screen every record, including records with no abstract. Read every included study in full and record its population or model, comparison, outcome, limitations and source location. Record exclusions and unresolved access separately.
-3. Have an independent reviewer check for missing studies with other terms and citation tracing, and verify the claims that drive the choice of topic. A failed query, unprocessed record or unresolved relevant full text keeps the case at the literature-review stage. A completed review may yield zero topics.
-4. Bind the decision to the case, scope and evidence version. Apply it before browser, CLI or model generation and formal exports. Test missing later pages, absent abstracts, imported historical results, mismatched cases and a successfully reviewed case. A doctoral proposal additionally needs scientific design review and revision.
-
-Treat generated questions and literature matches as leads for researcher review. Before using an idea in a proposal or study, verify the source paper, study population, comparison, outcome, timing, feasibility, ethics, and relevant local requirements. A keyword match does not establish novelty, causal evidence, or scientific importance.
-
-Literature coverage depends on the search terms and the records available through Europe PMC. Open full text is available only for some records. The condition and outcome screen uses explicit terms and can miss synonyms or wording in another language.
-
-The current validation set contains automated regression tests and a browser smoke test. A measured researcher-productivity pilot and a representative external evaluation remain future work.
-
-## Data and privacy
-
-TopicForge has no application server or analytics service. The browser workbench processes imported cases in the page and saves files only when the user requests an export. A public search sends the text in the public-search field to Europe PMC. A local-model run sends the case and retrieved abstracts to the `127.0.0.1` endpoint selected by the user.
-
-Avoid entering confidential or identifiable information into a public search query. Keep unpublished research notes and participant data in a local, access-controlled environment.
-
-## Development
-
-```sh
+~~~sh
 npm test
 npm run build
-```
+~~~
 
-The test suite uses Node.js built-in modules. The optional browser test in `tests/browser.cjs` also needs Playwright Core and a Chrome or Chromium executable. Set `PLAYWRIGHT_CORE` and `CHROME_PATH` to their installed locations before running it.
+Tests use Node’s built-in modules. For the browser test, set `PLAYWRIGHT_CORE` and `CHROME_PATH` to your installed Playwright Core and Chrome/Chromium, then run `node tests/browser.cjs`. The single-file workbench can be used offline to inspect or edit local evidence. Retrieving new pages requires network access.
 
-The `verification/` directory is intentionally ignored by Git. Use synthetic, shareable fixtures in tests and examples.
-
-## License and source notes
-
-The project is released under the MIT License. Sample literature cards include source titles and links for attribution. Third-party works remain subject to their own rights and terms. The two saved interface examples are synthetic and use reserved `example.org` URLs.
-
----
-
-# TopicForge（中文）
-
-**本地运行的课题工作台，用于把早期想法整理成研究问题、对照方案和文献线索。**
-
-当前版本属于早期 alpha。默认候选生成器使用可检查的规则。用户也可以连接运行在自己电脑上的模型服务。公开文献检索只会在用户主动提交检索词后运行。
-
-**最快试用**　下载仓库 ZIP，解压后双击 `index.html`。网页可直接离线使用。命令行和重新构建网页需要 Node.js。
-
-## 运行网页工作台
-
-需要 Node.js 22 或更高版本，无需安装 npm 依赖。
-
-```sh
-node build.js
-```
-
-用浏览器打开 `index.html`，填写条件或选择一个示例，点击「生成候选课题」。点「查看方向 A 的开题报告」可阅读、打印或保存可编辑的 Word 初稿。想一次拿到所有方向，点「下载全部开题报告（每题一份 Word）」，解压后每个文件对应一道题。需要简短组会材料时也可导出导师讨论稿。两份合成示例演示核读流程，滴灌与喷灌示例附有论文原文链接。
-
-## 运行命令行
-
-根据示例和随附资料卡生成候选问题：
-
-```sh
-node cli.js run examples/air.json run-air
-node cli.js select run-air A
-node cli.js proposals run-air air-proposals
-```
-
-检索 Europe PMC 公开摘要，再结合示例案例进行筛选：
-
-```sh
-node cli.js discover examples/ocr.json run-ocr "optical character recognition AND document"
-node cli.js select run-ocr A
-```
-
-每次运行都需要指定一个新的输出目录。目录中保存案例输入、资料快照、候选和 SHA-256 文件清单，便于发现运行文件后续发生的变化。
-
-按两组和指标检索时，先看“优先核读”里的比较原句。再看“延伸阅读”中的论文，那里列出的原句能帮你找到两组和指标提到的位置，是否来自同一次实验仍需核实。
-
-## 功能
-
-- 根据案例背景、可用资源、约束和研究者提供的想法生成结构化候选问题。
-- 将案例词项与本地资料卡或导入的摘要集合匹配。
-- 按条件 A、条件 B 和观察指标筛查公开检索结果，并展示对应原文和位置。
-- 分开展示方法、结果、摘要以及图表线索。
-- 每题形成一份 Word 开题初稿，包含立题依据、拟解决的问题、研究设计、资源条件、工作安排、结果判读和来源。核读笔记随对应方向进入报告。候选记录和简短讨论稿也可分别保存为 JSON 和 Markdown。
-- 可选连接用户本机 `127.0.0.1` 上的模型服务。
-
-## 证据与解释
-
-### 下一版的选题流程
-
-收到实验室资料后，第一项研究工作是查阅输入所涉及的近五年相关文献。当前 alpha 可以从已有材料生成讨论初稿，公开检索仅提供少量线索。以下为下一版的验收要求。
-
-1. 构题前登记研究范围、滚动五年起止日、数据库、同义词与纳排标准。分开检索输入涉及的问题域，再查它们的交叉。五年以前的奠基研究和直接先例单列。
-2. 取完登记检索的全部分页并核对数量。跨库去重后逐条筛选，保留无摘要记录，逐篇查阅纳入研究的全文，定位其研究对象、对照、结果和限制。对排除与全文待取分别留痕。
-3. 由独立审查者使用另一组词和前后引文查漏，核对影响选题的论断。检索中断、筛读未完或相关全文待取得时只交付进度与缺口。完成查阅也允许没有值得推进的题目。
-4. 审查决定绑定到案例、范围和证据版本。页面、命令行、模型构题与正式导出共用这项判断。测试覆盖漏取后续分页、无摘要文献、历史材料、跨案例误用和可正常放行的案例。博士开题稿另须通过研究设计评审与复审。
-
-请把生成的问题和文献匹配结果作为待研究者核对的线索。将想法用于申请书或实验前，应回到原文核实研究对象、对照、结局、时间点、可行性、伦理和本地要求。词项匹配本身不能证明新颖性、因果证据或科学重要性。
-
-文献覆盖取决于检索词及 Europe PMC 可用记录。只有部分记录提供开放全文。两组和结局筛选依赖显式词项，可能漏掉同义表达或其他语言中的表述。
-
-当前验证包括自动回归测试和浏览器冒烟测试。研究者效率的实测试点和有代表性的外部评估仍需后续完成。
-
-## 数据与隐私
-
-TopicForge 不含应用服务器或分析服务。网页工作台在页面内处理导入的案例，只有在用户要求导出时才保存文件。公开检索会把公开检索框中的文字发送给 Europe PMC。本机模型运行会把案例和检索摘要发送到用户指定的 `127.0.0.1` 服务。
-
-公开检索词中请勿填写保密或可识别个人的信息。未发表研究笔记和参与者数据应保存在本地受控环境中。
-
-## 开发
-
-```sh
-npm test
-npm run build
-```
-
-测试使用 Node.js 内置模块。`tests/browser.cjs` 还需要 Playwright Core 和 Chrome 或 Chromium，可通过 `PLAYWRIGHT_CORE` 与 `CHROME_PATH` 指向本机安装位置。
-
-Git 会忽略 `verification/` 目录。测试和示例请使用可公开分享的合成材料。
-
-## 许可与来源
-
-项目采用 MIT 许可证。样例文献卡保留来源标题和链接以便核对。第三方作品仍受其自身权利和许可约束。两份已保存的界面复核记录均为合成数据，并使用保留域名 `example.org`。
+MIT license for the source code. Literature metadata links back to the original sources. Third-party articles remain subject to their own licenses.

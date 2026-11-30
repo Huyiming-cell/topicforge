@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk https://api.crossref.org; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#101419">
   <title>TopicForge · 课题工作台</title>
   <style>/*STYLE*/</style>
@@ -12,13 +12,13 @@
   <header class="topbar">
     <div class="wrap bar-content">
       <span class="brand"><i class="brand-mark" aria-hidden="true"></i>TopicForge</span>
-      <nav aria-label="工作台导航"><a href="#case">案例资料</a><a href="#results">候选课题</a></nav>
+      <nav aria-label="工作台导航"><a href="#case">案例资料</a><a href="#results">文献调研</a></nav>
       <span class="local"><i aria-hidden="true"></i>本地工作台</span>
     </div>
   </header>
   <main class="wrap">
     <div class="intro">
-      <div class="intro-text"><h1>课题工作台</h1><p>填写研究条件，生成候选方向。每个方向都可以单独保存为一份 Word 开题报告。</p></div>
+      <div class="intro-text"><h1>课题工作台</h1><p>从实验室条件出发，先查阅近五年相关文献。完成全文筛读和独立查漏后，再提出候选课题。</p></div>
       <canvas id="contours" width="900" height="290" aria-hidden="true"></canvas>
     </div>
     <div class="grid">
@@ -29,25 +29,23 @@
           <select id="example">
             <option value="" selected disabled hidden>请选择（也可直接填写下方资料）</option>
             <option value="new">新建空白案例</option>
-            <option value="0">环境监测 · 湿度与颗粒物测量</option>
-            <option value="1">运动测量 · 日常活动计步</option>
-            <option value="field">合成案例 · 野外观察比较</option>
-            <option value="classification">合成案例 · 分类方法定位</option>
-            <option value="comparison">滴灌与喷灌 · 两组对照筛选</option>
+            <option value="0">历史演示 · 湿度与颗粒物测量</option>
+            <option value="1">历史演示 · 日常活动计步</option>
+            <option value="field">历史演示 · 野外观察比较（合成）</option>
+            <option value="classification">历史演示 · 分类方法定位（合成）</option>
+            <option value="comparison">历史演示 · 滴灌与喷灌</option>
           </select>
           <div class="actions file-actions">
             <label class="files">导入案例 JSON<input type="file" id="caseFile" accept=".json"></label>
-            <label class="files">替换资料库 JSON<input type="file" id="libFile" accept=".json"></label>
+            <label class="files">恢复调研进度<input type="file" id="reviewFile" accept=".json"></label>
           </div>
-          <p id="libInfo" class="meta"></p>
-          <details class="lookup"><summary>为新主题查找公开文献</summary>
-            <div class="lookup-body">
-              <label for="publicQuery">发送到 Europe PMC 的公开检索词</label>
-              <input id="publicQuery" placeholder="例如 optical character recognition AND document" maxlength="400">
-              <p class="meta">仅发送此栏内容，最多获取六条摘要。案例主题词中可加入相应英文术语。</p>
-              <button type="button" id="searchPublic">检索并使用摘要</button>
-              <p id="searchState" class="meta" role="status"></p>
-            </div>
+          <details><summary>查看已有资料库</summary>
+            <label class="files">导入资料卡或摘要 JSON<input type="file" id="libFile" accept=".json"></label>
+            <div id="libInfo" class="meta"></div>
+          </details>
+          <details><summary>用本地 AI 批量筛读</summary>
+            <p class="guide">在工作台取完登记范围的分页，保存调研进度 JSON。在安装 TopicForge 的电脑上启动兼容 OpenAI 接口的本地模型，运行下方命令批量筛选并制作阅读卡。用「恢复调研进度」继续独立查漏。</p>
+            <p><code>node cli.js review-read 调研进度.json 模型名</code></p>
           </details>
           <form id="intake">
             <label for="title">案例名称</label><input required id="title">
@@ -57,12 +55,13 @@
             <label for="keywords">主题词 <small>每行一个，或用逗号分隔</small></label><textarea required id="keywords" rows="2"></textarea>
             <label for="capabilities">已具备的条件 <small>每行一项</small></label><textarea id="capabilities" rows="2"></textarea>
             <label for="constraints">资源限制 <small>每行一项</small></label><textarea id="constraints" rows="2"></textarea>
-            <div class="actions"><button class="primary" type="submit">生成候选课题</button><button type="button" id="exportCase">保存案例</button></div>
+            <div class="actions"><button class="primary" id="caseAction" type="submit">登记检索范围</button><button type="button" id="exportCase">保存案例</button></div>
           </form>
         </div>
       </section>
       <section class="panel" id="results" aria-labelledby="results-title">
-        <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">候选课题</h2></div>
+        <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">文献调研</h2></div>
+        <div id="reviewArea" class="panel-body" hidden></div>
         <div id="output" class="panel-body"></div>
       </section>
     </div>

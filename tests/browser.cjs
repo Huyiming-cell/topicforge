@@ -3,6 +3,159 @@
 const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
+
+async function reviewedCase(browser){
+  const page=await browser.newPage({acceptDownloads:true});
+  const urls=[],errors=[];
+  page.on('pageerror',error=>errors.push(String(error)));
+  page.on('request',r=>{if(/^https?:/.test(r.url()))urls.push(r.url());});
+  const title='Matched OCR study',doi='10.1000/ocr-test',date='2025-04-17';
+  await page.route('https://www.ebi.ac.uk/**',route=>route.fulfill({json:{
+    hitCount:1,resultList:{result:[{id:'12345',source:'MED',doi,title,firstPublicationDate:date}]}
+  }}));
+  await page.route('https://api.crossref.org/**',route=>route.fulfill({json:{
+    status:'ok',message:{'total-results':1,items:[{DOI:doi,title:[title],published:{'date-parts':[[2025,4,17]]}}]}
+  }}));
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const fill=(name,value)=>page.getByLabel(name,{exact:true}).fill(value);
+  const imported=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../examples/ocr.json'),'utf8'));
+  imported.capabilities.push('图像, 标注');
+  const waitStatus=text=>page.locator('#msg').getByText(text,{exact:false}).waitFor();
+  const save=async name=>{
+    const [download]=await Promise.all([page.waitForEvent('download'),click(name)]);
+    return fs.readFileSync(await download.path());
+  };
+  await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+  await page.locator('#caseFile').setInputFiles({name:'ocr.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+  await waitStatus('案例已导入');
+  await click('登记检索范围');
+  await fill('检索截止日','2026-01-01');
+  await fill('纳入标准','公开图像 OCR 对照研究。');
+  await fill('排除标准','排除社论及同源重复。');
+  await page.getByText('从案例起草检索词',{exact:true}).click();
+  assert.equal(await page.getByRole('checkbox',{checked:true}).count(),0);
+  await page.getByLabel('optical character recognition',{exact:true}).check();
+  await page.getByLabel('OCR',{exact:true}).check();
+  await click('用所选词起草检索式');
+  assert.match(await page.getByLabel('Europe PMC 公开检索式').inputValue(),/"optical character recognition" AND "OCR"/);
+  await fill('Europe PMC 公开检索式','OCR');
+  await fill('Crossref 公开检索式','OCR comparison');
+  await click('建立调研记录');
+  assert.deepEqual(urls,[]);
+  await click('只取下一页');
+  await page.getByText('分页已暂停，可保存并恢复。',{exact:true}).waitFor();
+  await click(title);
+  assert(await page.getByRole('button',{name:'保存此条筛读'}).isDisabled());
+  assert.equal(await page.locator('#generateReviewed, #paper button, .card').count(),0);
+  const progress=await save('保存调研进度');
+  assert.equal(JSON.parse(progress).routes[0].done,true);
+  assert.deepEqual(JSON.parse(progress).input.capabilities,imported.capabilities);
+  await page.selectOption('#example','new');
+  await page.locator('#reviewFile').setInputFiles({name:'progress.json',mimeType:'application/json',buffer:progress});
+  await waitStatus('已恢复调研进度');
+  await click('检索所有分页');
+  await page.getByText('登记范围的分页已取完，请逐条筛读。',{exact:true}).waitFor();
+  assert.equal(urls.length,2);
+  assert.equal(await page.locator('.study-list li').count(),1);
+  assert(urls.every(url=>!decodeURIComponent(url).includes('书架')));
+  await click(title);
+  await page.getByLabel('筛选结论',{exact:true}).selectOption('include');
+  const reading={
+    '筛选理由或待补材料':'比较符合范围。','全文链接或本地全文标识':'已取得的排版全文 OCR sample.pdf',
+    '原文位置（页码、章节、图表）':'Table 2, p. 4','实际研究对象':'公开书页图像',
+    '实际比较条件':'反光与无反光','观察指标':'字符错误率',
+    '原文支持的主要发现':'反光图像的字符错误率更高。','研究局限及适用边界':'仅涉及一个相机。'
+  };
+  for(const [label,value] of Object.entries(reading))await fill(label,value);
+  await click('保存此条筛读');
+  await page.getByText('独立查漏与调研结论',{exact:true}).click();
+  const audit={
+    '独立核查者或任务标识':'fixture-second-reviewer','查漏路径、其他检索词及引用追踪方法':'用反光识别同义词复查题录及引文。',
+    '漏项、补查结果及停止理由':'核对本次模拟语料后未发现漏项。','研究现状':'公开图像已有对照。',
+    '最接近的已有工作及原文依据':'本研究表二比较同一相机的字符错误率。',
+    '相反结果、阴性证据及查找范围':'限定检索词内未发现阴性结果。','本次核查结论':'本地资料的可迁移性可进一步复核。'
+  };
+  for(const [label,value] of Object.entries(audit))await fill(label,value);
+  await page.getByText('选择已核对的资料',{exact:true}).click();
+  await page.getByLabel(title,{exact:true}).check();
+  await fill('未处置的漏项数','1');
+  await click('提交查漏记录并核验');
+  assert.equal(await page.locator('#generateReviewed').count(),0);
+  await fill('未处置的漏项数','0');
+  await click('提交查漏记录并核验');
+  await waitStatus('文献调研已结案');
+  const report=(await save('下载文献调研报告')).toString();
+  assert.match(report,/Table 2, p\. 4/);assert.match(report,/反光图像的字符错误率更高/);
+  await click('使用本次调研生成候选');
+  await click('查看方向 A 的开题讨论草稿');
+  assert.match(await page.locator('#paper').innerText(),/Table 2, p\. 4/);
+  assert.match(await page.locator('#paper').innerText(),/研究设计评审待完成/);
+  const word=await save('保存 Word 讨论草稿');
+  assert.match(word.toString(),/Table 2, p\. 4/);
+  await page.getByText('独立查漏与调研结论',{exact:true}).click();
+  await page.getByLabel('本次保留零个候选').check();
+  assert(await page.locator('#paper').isHidden());
+  assert.equal(await page.locator('.card, #generateReviewed').count(),0);
+  await click('提交查漏记录并核验');
+  await page.getByText('本次调研已结案，保留零个候选方向。',{exact:true}).waitFor();
+  await page.getByText('追加补查路径',{exact:true}).click();
+  await fill('Europe PMC 公开检索式','text recognition');
+  const previous=JSON.parse(await save('保存旧版并登记补查'));
+  assert.equal(previous.audit.topicDisposition,'no_topics');
+  const expanded=JSON.parse(await save('保存调研进度'));
+  assert.equal(expanded.audit,null);
+  assert.equal(expanded.routes.length,3);
+  assert.deepEqual(expanded.routes.slice(0,2),previous.routes);
+  assert.deepEqual(expanded.decisions,previous.decisions);
+  assert.equal(urls.length,2);
+  let release;
+  const held=new Promise(resolve=>{release=resolve;});
+  await page.route('https://www.ebi.ac.uk/**',async route=>{
+    await held;
+    await route.fulfill({json:{hitCount:0,resultList:{result:[]}}});
+  });
+  const started=page.waitForRequest(request=>request.url().startsWith('https://www.ebi.ac.uk/'));
+  await click('检索所有分页');
+  await started;
+  await page.locator('#title').fill('不同的 OCR 案例');
+  const ended=page.waitForResponse(response=>response.url().startsWith('https://www.ebi.ac.uk/'));
+  release();await ended;
+  assert(await page.locator('#reviewArea').isHidden());
+  assert.equal(await page.locator('.card, #generateReviewed').count(),0);
+  await page.locator('#reviewFile').setInputFiles({name:'previous.json',mimeType:'application/json',buffer:progress});
+  await waitStatus('调研文件属于另一案例');
+  assert.equal(await page.locator('#title').inputValue(),'不同的 OCR 案例');
+  // Model the JSON emitted by review-decide after a CLI user changes a finding
+  // while a browser-independent reviewer still holds opinions about the prior version.
+  const afterDecision=structuredClone(previous);
+  afterDecision.audit=null;
+  const sourceCard=Object.values(afterDecision.decisions)[0];
+  sourceCard.finding='复核原文后修正了此前登记的方向。';
+  sourceCard.evidence={finding:{paragraph:4,quote:'Synthetic paired findings in paragraph four.'}};
+  sourceCard.reviewedBy='local-model';
+  await page.selectOption('#example','new');
+  await page.locator('#reviewFile').setInputFiles({name:'updated.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(afterDecision))});
+  await waitStatus('已恢复调研进度');
+  await page.getByText('独立查漏与调研结论',{exact:true}).click();
+  assert.match(await page.locator('#independentAudit').innerText(),/对应旧版/);
+  assert.equal(await page.getByRole('button',{name:'提交查漏记录并核验'}).count(),0);
+  await click('基于当前证据开启新一轮核查');
+  assert.equal(await page.getByLabel('本次核查结论',{exact:true}).inputValue(),'');
+  assert.equal(await page.getByLabel('已独立核对的资料编号（每行一个）',{exact:true}).inputValue(),'');
+  assert.equal(await page.locator('#generateReviewed').count(),0);
+  await click(title);
+  await click('保存此条筛读');
+  const untouched=JSON.parse(await save('保存调研进度'));
+  assert.deepEqual(Object.values(untouched.decisions)[0],sourceCard);
+  await fill('原文支持的主要发现','新一轮复核识别出不同的终点定义。');
+  await click('保存此条筛读');
+  const corrected=JSON.parse(await save('保存调研进度'));
+  const correctedCard=Object.values(corrected.decisions)[0];
+  assert.equal(correctedCard.reviewedBy,undefined);
+  assert.match(JSON.stringify(corrected.decisionHistory),/Synthetic paired findings/);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
   try{
@@ -16,14 +169,14 @@ const {pathToFileURL}=require('node:url');
     assert.equal(await page.locator('#title').inputValue(),'');
     await page.selectOption('#example','0');
     assert.equal(await page.locator('.card').count(),0);
-    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
+    await page.getByRole('button',{name:'生成演示候选',exact:true}).click();
     assert((await page.locator('#output').innerText()).includes('相对湿度'));
-    await page.getByRole('button',{name:'查看方向 B 的开题报告'}).click();
+    await page.getByRole('button',{name:'查看方向 B 的开题讨论草稿'}).click();
     assert.match(await page.locator('#paper').innerText(),/烟霾标记/);
-    const [word]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存 Word 开题报告'}).click()]);
+    const [word]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存 Word 讨论草稿'}).click()]);
     assert.match(word.suggestedFilename(),/^方向B_.*\.docx$/);
     assert.match(fs.readFileSync(await word.path()).toString(),/word\/document.xml/);
-    const [bundle]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/下载全部开题报告/}).click()]);
+    const [bundle]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:/下载全部讨论草稿/}).click()]);
     assert.match(bundle.suggestedFilename(),/\.zip$/);
     const packed=fs.readFileSync(await bundle.path());
     assert.equal(packed.readUInt16LE(packed.length-12),await page.locator('.card').count());
@@ -32,18 +185,18 @@ const {pathToFileURL}=require('node:url');
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'保存讨论稿',exact:true}).click()]);
     const txt=fs.readFileSync(await download.path(),'utf8');assert(txt.includes('烟霾暴露情境'));assert(!txt.includes('手机携带习惯'));
     await page.selectOption('#example','1');assert(await page.locator('#paper').isHidden());
-    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
+    await page.getByRole('button',{name:'生成演示候选',exact:true}).click();
     assert((await page.locator('#output').innerText()).includes('步数'));
     await page.locator('#caseFile').setInputFiles(path.resolve(__dirname,'../examples/ocr.json'));
     await page.waitForFunction(()=>document.getElementById('title').value.includes('书架'));
-    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
-    assert((await page.locator('#output').innerText()).includes('没有主题匹配'));
+    await page.getByRole('button',{name:'登记检索范围',exact:true}).click();
+    assert(await page.locator('#scopeForm').isVisible());
+    assert.equal(await page.locator('.card').count(),0);
     const mock={articles:[{id:'P1',title:'OCR tests',url:'https://example.org/p',abstract:'OCR test fixture for measurement simulation.'}]};
     await page.locator('#libFile').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(mock))});
     await page.waitForFunction(()=>document.getElementById('libInfo').textContent.includes('1 条'));
-    await page.getByRole('button',{name:'生成候选课题',exact:true}).click();
-    await page.getByRole('button',{name:'选择 A 并生成讨论稿'}).click();
-    assert((await page.locator('#paper').innerText()).includes('OCR test fixture'));
+    assert.equal(await page.locator('.card').count(),0);
+    assert.equal(await page.getByRole('button',{name:/保存 Word/}).count(),0);
     await page.selectOption('#example','field');
     const panel=page.locator('.prior-panel');
     const expandPrior=async()=>{
@@ -152,6 +305,7 @@ const {pathToFileURL}=require('node:url');
     assert.equal(await page.locator('#example').inputValue(),'');
     assert.equal(await page.locator('#output .card, details[open]').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: offline examples, explicit public search, open full text, structured contrast and input privacy, review and exports, no-hit status, mobile layout');
+    await reviewedCase(browser);
+    console.log('PASS: offline examples, five-year review registration, search and resume, screening, independent audit, review and draft exports, additional search, mobile layout');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

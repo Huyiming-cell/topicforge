@@ -1,7 +1,7 @@
 'use strict';
 // Shared by the local browser reader and the command line. No network access.
 const TopicForge = (() => {
-  const version = '0.4.0';
+  const version = '0.5.0';
   const prior = typeof module !== 'undefined' && module.exports ? require('./prior-art.js') : PriorArt;
   function attachPrior(run, sources, options) {
     for (const card of run.candidates) card.prior_art = prior.rank(card, sources, options);

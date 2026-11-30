@@ -1,0 +1,9 @@
+{
+  "cutoff": "2026-11-30",
+  "include": "在社区或野火烟雾情境中，对 PurpleAir 颗粒物传感器进行现场评价并有独立参比测量的原始研究。",
+  "exclude": "仅使用传感器数据作暴露估计而未评价测量偏差的研究、社论和综述。早期直接先例在查漏时另列。",
+  "routes": [
+    {"source": "Europe PMC", "query": "PurpleAir"},
+    {"source": "Crossref", "query": "PurpleAir"}
+  ]
+}

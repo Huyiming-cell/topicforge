@@ -1,12 +1,29 @@
 'use strict';
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const core=require('./core.js');
+const workflow=require('./review-workflow.js');
 const {generateWithModel,lookup}=require('./literature.js');
 const {findPriorArt}=require('./public-search.js');
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
 const json=x=>JSON.stringify(x,null,2)+'\n';
 const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
-const usage='node cli.js run CASE.json NEW_DIR [EVIDENCE.json]\nnode cli.js select RUN_DIR OPTION\nnode cli.js proposals RUN_DIR NEW_DIR\nnode cli.js discover CASE.json NEW_DIR "公开检索词"\nnode cli.js lookup "公开检索词" NEW_SOURCES.json\nnode cli.js model CASE.json SOURCES.json NEW_DIR MODEL_NAME [LOCAL_PORT]';
+const usage=[
+  'node cli.js review-init CASE.json SCOPE.json NEW_REVIEW.json',
+  'node cli.js review-fetch REVIEW.json',
+  'node cli.js review-read REVIEW.json LOCAL_MODEL [PORT] [FULLTEXT_DIRECTORY]',
+  'node cli.js review-retry REVIEW.json [RECORD_ID]',
+  'node cli.js review-decide REVIEW.json RECORD_ID DECISION.json',
+  'node cli.js review-challenge REVIEW.json SUPPLEMENT.json NEW_PACKET.json',
+  'node cli.js review-extend REVIEW.json SUPPLEMENT_OR_PACKET.json NEW_REVIEW.json',
+  'node cli.js review-audit-draft REVIEW.json NEW_AUDIT.json',
+  'node cli.js review-seal REVIEW.json AUDIT.json',
+  'node cli.js review-report REVIEW.json NEW_REPORT.md',
+  'node cli.js run CASE.json NEW_DIR REVIEW.json',
+  'node cli.js model CASE.json REVIEW.json NEW_DIR LOCAL_MODEL [PORT]',
+  'node cli.js select RUN_DIR OPTION',
+  'node cli.js proposals RUN_DIR NEW_DIR',
+  'node cli.js lookup "公开检索词" NEW_SOURCES.json'
+].join('\n');
 function saveRun(dir,input,library,run){
   fs.mkdirSync(dir); // A second writer or reused run ID must fail before any write.
   const files={'case.json':json(input),'sources.json':json(library),'run.json':json(run)};
@@ -16,6 +33,7 @@ function saveRun(dir,input,library,run){
 }
 async function main([cmd,...a]){
   if(!cmd || cmd==='--help'){ console.log(usage+'\nnode cli.js prior-art TOPIC.json "公开检索词" NEW_REPORT.json'); return; }
+  if(cmd.startsWith('review-') && await require('./review-cli.js').command(cmd,a))return;
   if(cmd==='prior-art' && a.length===3){
     const [file,query,dest]=a, topic=read(file);
     if(typeof topic.title!=='string'||!topic.title.trim()||typeof topic.question!=='string'||!topic.question.trim())
@@ -25,17 +43,7 @@ async function main([cmd,...a]){
     fs.writeFileSync(dest,json({topic,prior_art}),{flag:'wx'});
     console.log(prior_art.status,prior_art.screened,'条记录，保存至',dest);return;
   }
-  if(cmd==='discover' && a.length===3){
-    const [casePath,dir,publicQuery]=a;
-    if(fs.existsSync(dir)) throw Error('请选择新的运行目录');
-    const c=core.readCase(read(casePath)), start=performance.now();
-    const corpus=await lookup(publicQuery);
-    const lookupMs=Math.round(performance.now()-start);
-    const run=core.screenAbstracts(c,corpus);
-    run.metrics.lookup_ms=lookupMs;run.metrics.external_calls=1;
-    saveRun(dir,c,corpus,run);
-    console.log(run.status,...run.candidates.map(x=>'\n'+x.id+' '+x.title));return;
-  }
+  if(cmd==='discover' || (cmd==='run' && a.length===2))throw Error('请先用 review-init、review-fetch 完成近五年检索与筛读，再向 run 提供已复核的调研记录。');
   if(cmd==='lookup' && a.length===2){
     if(fs.existsSync(a[1])) throw Error('输出文件已存在，请更换名称');
     const result=await lookup(a[0]);
@@ -46,9 +54,9 @@ async function main([cmd,...a]){
     const model=cmd==='model', dir=model?a[2]:a[1];
     if(fs.existsSync(dir))throw Error('请选择新的运行目录');
     const input=core.readCase(read(a[0]));
-    const library=read(model?a[1]:(a[2]||path.join(__dirname,'data','evidence.json')));
-    const run=model?await generateWithModel(input,library,a[3],a[4]):(Array.isArray(library)?core.makeRun(input,library):core.screenAbstracts(input,library));
-    saveRun(dir,input,library,run);
+    const ledger=read(model?a[1]:a[2]);
+    const run=model?await generateWithModel(input,ledger,a[3],a[4]):workflow.generate(ledger,input);
+    saveRun(dir,input,ledger,run);
     console.log(run.status, ...run.candidates.map(c=>'\n'+c.id+' '+c.title));return;
   }
   if((cmd==='select' || cmd==='proposals') && a.length===2){
@@ -56,7 +64,9 @@ async function main([cmd,...a]){
     for(const k of ['case.json','sources.json','run.json']){
       if(digest(fs.readFileSync(path.join(dir,k)))!==manifest.hashes[k]) throw Error('运行文件不完整或已更改：'+k);
     }
-    const run=read(path.join(dir,'run.json'));
+    const run=read(path.join(dir,'run.json')), input=core.readCase(read(path.join(dir,'case.json')));
+    workflow.verify(run);
+    workflow.recheck(run,read(path.join(dir,'sources.json')),input);
     if(cmd==='proposals'){
       const proposals=require('./proposal.js'),word=require('./proposal-word.js');
       if(!run.candidates.length)throw Error('本次运行尚无候选课题');

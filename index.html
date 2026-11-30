@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk https://api.crossref.org; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#101419">
   <title>TopicForge · 课题工作台</title>
   <style>:root {
@@ -117,6 +117,24 @@ a { color: var(--accent); text-underline-offset: .19em; }
 .status.error { color: #ffac9b; }
 footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }
+.review-summary, .review-stage { overflow-wrap: anywhere; }
+.review-stage { margin: 22px 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.review-summary details { margin-top: 10px; }
+.review-summary dl { margin: 8px 0 16px; }
+.review-summary dt { display: inline-block; margin-right: 8px; }
+.review-summary dd { display: inline; }
+.review-summary dd::after { content: ""; display: block; }
+.study-list { padding-left: 22px; }
+.study-list li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.study-list button { text-align: left; border-color: transparent; background: transparent; padding: 4px; color: var(--accent); }
+.study-status { margin-left: 8px; font-size: 12px; color: var(--mint); white-space: nowrap; }
+.study-editor { margin-top: 16px; padding: 14px; background: var(--well); border-radius: 8px; }
+.study-editor h4 { margin: 0 0 6px; }
+.study-editor p { margin: 8px 0; }
+.check-label { display: flex; align-items: baseline; gap: 7px; }
+label.check-label input[type=checkbox] { width: auto; display: inline-block; }
+#scopeForm button, #reviewEditors button.primary { margin-top: 10px; }
+#reviewArea:not([hidden]) + #output:empty { display: none; }
 @media (hover: hover) {
   button:hover:not(:disabled), .files:hover { border-color: var(--accent); }
   button.primary:hover:not(:disabled) { background: #ffcca0; }
@@ -167,13 +185,13 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
   <header class="topbar">
     <div class="wrap bar-content">
       <span class="brand"><i class="brand-mark" aria-hidden="true"></i>TopicForge</span>
-      <nav aria-label="工作台导航"><a href="#case">案例资料</a><a href="#results">候选课题</a></nav>
+      <nav aria-label="工作台导航"><a href="#case">案例资料</a><a href="#results">文献调研</a></nav>
       <span class="local"><i aria-hidden="true"></i>本地工作台</span>
     </div>
   </header>
   <main class="wrap">
     <div class="intro">
-      <div class="intro-text"><h1>课题工作台</h1><p>填写研究条件，生成候选方向。每个方向都可以单独保存为一份 Word 开题报告。</p></div>
+      <div class="intro-text"><h1>课题工作台</h1><p>从实验室条件出发，先查阅近五年相关文献。完成全文筛读和独立查漏后，再提出候选课题。</p></div>
       <canvas id="contours" width="900" height="290" aria-hidden="true"></canvas>
     </div>
     <div class="grid">
@@ -184,25 +202,23 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
           <select id="example">
             <option value="" selected disabled hidden>请选择（也可直接填写下方资料）</option>
             <option value="new">新建空白案例</option>
-            <option value="0">环境监测 · 湿度与颗粒物测量</option>
-            <option value="1">运动测量 · 日常活动计步</option>
-            <option value="field">合成案例 · 野外观察比较</option>
-            <option value="classification">合成案例 · 分类方法定位</option>
-            <option value="comparison">滴灌与喷灌 · 两组对照筛选</option>
+            <option value="0">历史演示 · 湿度与颗粒物测量</option>
+            <option value="1">历史演示 · 日常活动计步</option>
+            <option value="field">历史演示 · 野外观察比较（合成）</option>
+            <option value="classification">历史演示 · 分类方法定位（合成）</option>
+            <option value="comparison">历史演示 · 滴灌与喷灌</option>
           </select>
           <div class="actions file-actions">
             <label class="files">导入案例 JSON<input type="file" id="caseFile" accept=".json"></label>
-            <label class="files">替换资料库 JSON<input type="file" id="libFile" accept=".json"></label>
+            <label class="files">恢复调研进度<input type="file" id="reviewFile" accept=".json"></label>
           </div>
-          <p id="libInfo" class="meta"></p>
-          <details class="lookup"><summary>为新主题查找公开文献</summary>
-            <div class="lookup-body">
-              <label for="publicQuery">发送到 Europe PMC 的公开检索词</label>
-              <input id="publicQuery" placeholder="例如 optical character recognition AND document" maxlength="400">
-              <p class="meta">仅发送此栏内容，最多获取六条摘要。案例主题词中可加入相应英文术语。</p>
-              <button type="button" id="searchPublic">检索并使用摘要</button>
-              <p id="searchState" class="meta" role="status"></p>
-            </div>
+          <details><summary>查看已有资料库</summary>
+            <label class="files">导入资料卡或摘要 JSON<input type="file" id="libFile" accept=".json"></label>
+            <div id="libInfo" class="meta"></div>
+          </details>
+          <details><summary>用本地 AI 批量筛读</summary>
+            <p class="guide">在工作台取完登记范围的分页，保存调研进度 JSON。在安装 TopicForge 的电脑上启动兼容 OpenAI 接口的本地模型，运行下方命令批量筛选并制作阅读卡。用「恢复调研进度」继续独立查漏。</p>
+            <p><code>node cli.js review-read 调研进度.json 模型名</code></p>
           </details>
           <form id="intake">
             <label for="title">案例名称</label><input required id="title">
@@ -212,12 +228,13 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
             <label for="keywords">主题词 <small>每行一个，或用逗号分隔</small></label><textarea required id="keywords" rows="2"></textarea>
             <label for="capabilities">已具备的条件 <small>每行一项</small></label><textarea id="capabilities" rows="2"></textarea>
             <label for="constraints">资源限制 <small>每行一项</small></label><textarea id="constraints" rows="2"></textarea>
-            <div class="actions"><button class="primary" type="submit">生成候选课题</button><button type="button" id="exportCase">保存案例</button></div>
+            <div class="actions"><button class="primary" id="caseAction" type="submit">登记检索范围</button><button type="button" id="exportCase">保存案例</button></div>
           </form>
         </div>
       </section>
       <section class="panel" id="results" aria-labelledby="results-title">
-        <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">候选课题</h2></div>
+        <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">文献调研</h2></div>
+        <div id="reviewArea" class="panel-body" hidden></div>
         <div id="output" class="panel-body"></div>
       </section>
     </div>
@@ -541,7 +558,7 @@ if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;
 'use strict';
 // Shared by the local browser reader and the command line. No network access.
 const TopicForge = (() => {
-  const version = '0.4.0';
+  const version = '0.5.0';
   const prior = typeof module !== 'undefined' && module.exports ? require('./prior-art.js') : PriorArt;
   function attachPrior(run, sources, options) {
     for (const card of run.candidates) card.prior_art = prior.rank(card, sources, options);
@@ -730,17 +747,644 @@ if(typeof module!=='undefined'&&module.exports) module.exports={...module.export
 
 'use strict';
 
+// One request is the unit of retrieval and persistence. Callers checkpoint the
+// response before requesting next, and reconcile route-wide IDs and totals.
+const ReviewSearch = (() => {
+  const pageSize = 50;
+  const endpoints = new Map([
+    ['Europe PMC', 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'],
+    ['Crossref', 'https://api.crossref.org/works']
+  ]);
+
+  function isDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }
+
+  function requestURL(route, window) {
+    const endpoint = endpoints.get(route?.source);
+    if (!endpoint) throw Error('未知文献来源');
+    if (!isDate(window?.from) || !isDate(window.to) || window.from > window.to)
+      throw Error('检索窗口需要有效的起止日期');
+    if (typeof route.query !== 'string' || !route.query.trim())
+      throw Error('请登记发送至该来源的公开检索词');
+    if (route.cursor != null && (typeof route.cursor !== 'string' || !route.cursor))
+      throw Error('检索续页位置无效');
+    const url = new URL(endpoint);
+    const q = route.query.trim();
+    if (route.source === 'Europe PMC') {
+      url.searchParams.set('query', '(' + q + ') AND FIRST_PDATE:[' + window.from + ' TO ' + window.to + ']');
+      url.searchParams.set('format', 'json');
+      url.searchParams.set('resultType', 'core');
+      url.searchParams.set('pageSize', String(pageSize));
+      url.searchParams.set('cursorMark', route.cursor ?? '*');
+    } else {
+      // A Crossref bibliographic query is a ranked text search. Users register
+      // a separate source-appropriate expression, not a translated PubMed query.
+      let filter = 'from-pub-date:' + window.from + ',until-pub-date:' + window.to;
+      if (/^doi:10\.\d{4,9}\/[^,\s]+$/i.test(q)) {
+        filter += ',doi:' + q.slice(4);
+      } else {
+        url.searchParams.set('query.bibliographic', q);
+      }
+      url.searchParams.set('filter', filter);
+      url.searchParams.set('rows', String(pageSize));
+      url.searchParams.set('cursor', route.cursor ?? '*');
+    }
+    return url.href;
+  }
+
+  function plain(value) {
+    if (typeof value !== 'string') return '';
+    const entities = {amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' '};
+    return value.replace(/<\/?[a-z][^>]*>/gi, ' ')
+      .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name) => entities[name])
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function epmcRecord(item) {
+    if (!item || typeof item.id !== 'string' || !item.id || typeof item.source !== 'string' || !item.source)
+      throw Error('Europe PMC 有记录缺少稳定编号，本页尚未保存');
+    const firstAuthor = plain(item.authorList?.author?.[0]?.fullName);
+    return {
+      ...(firstAuthor ? {firstAuthor} : {}),
+      id: item.source + ':' + item.id,
+      title: plain(item.title) || '题名缺失（' + item.source + ' ' + item.id + '）',
+      url: 'https://europepmc.org/article/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.id),
+      doi: plain(item.doi).toLowerCase(), pmid: plain(item.pmid) || (item.source === 'MED' ? item.id : ''),
+      pmcid: plain(item.pmcid), abstract: plain(item.abstractText), date: plain(item.firstPublicationDate)
+    };
+  }
+
+  function crossrefRecord(item) {
+    const doi = plain(item?.DOI).toLowerCase();
+    if (!/^10\.\d{4,9}\/\S+$/.test(doi)) throw Error('Crossref 有记录缺少有效 DOI，本页尚未保存');
+    const parts = item.published?.['date-parts']?.[0];
+    // Preserve source precision. An unknown month or day must stay unknown.
+    const date = Array.isArray(parts) ? parts.map(n => String(n).padStart(2, '0')).join('-') : '';
+    const author = item.author?.[0];
+    const firstAuthor = plain(author?.name || [author?.given,author?.family].filter(Boolean).join(' '));
+    return {
+      ...(firstAuthor ? {firstAuthor} : {}),
+      id: 'doi:' + doi, title: plain(item.title?.[0]) || '题名缺失（' + doi + '）',
+      url: 'https://doi.org/' + doi.split('/').map(encodeURIComponent).join('/'),
+      doi, pmid: '', abstract: plain(item.abstract), date
+    };
+  }
+
+  async function page(route, window, fetcher = fetch) {
+    const request = requestURL(route, window);
+    const response = await fetcher(request, {credentials:'omit', referrerPolicy:'no-referrer',
+      redirect:'error', signal:AbortSignal.timeout(45000)});
+    if (!response.ok) throw Error(route.source + ' 返回 HTTP ' + response.status + '，请从已保存的进度重试');
+    const data = await response.json();
+    const europe = route.source === 'Europe PMC';
+    if (!europe && data?.status !== 'ok') throw Error('Crossref 未返回成功响应');
+    const items = europe ? data?.resultList?.result : data?.message?.items;
+    const total = europe ? data?.hitCount : data?.message?.['total-results'];
+    const cursor = europe ? data?.nextCursorMark : data?.message?.['next-cursor'];
+    if (!Array.isArray(items) || !Number.isSafeInteger(total) || total < 0 ||
+        items.length > total || items.length > pageSize || (cursor != null && typeof cursor !== 'string'))
+      throw Error(route.source + ' 返回的记录或总数异常，本页尚未保存');
+    const records = items.map(europe ? epmcRecord : crossrefRecord);
+    if (new Set(records.map(r => r.id)).size !== records.length)
+      throw Error(route.source + ' 同一页有重复编号，本页尚未保存');
+    if (!route.cursor && records.length < total && (records.length < pageSize || !cursor))
+      throw Error(route.source + ' 首次返回的记录少于总数且缺少完整分页，本次路径未完成');
+    const next = records.length === pageSize && records.length < total ? cursor || null : null;
+    return {records, total, next, request, retrievedAt:new Date().toISOString()};
+  }
+  return {page, requestURL};
+})();
+if (typeof module === 'object' && module.exports) module.exports = ReviewSearch;
+
+'use strict';
+
+// Shared offline review ledger. A seal detects changes to registered material;
+// an editable local file cannot establish reviewer identity or prove that a paper was read.
+const EvidenceReview = (() => {
+  const node = typeof module !== 'undefined' && module.exports;
+  const core = node ? require('./core.js') : TopicForge;
+  const search = node ? require('./review-search.js') : ReviewSearch;
+  const schema = 'topicforge-literature-review/1';
+  const sources = ['Europe PMC', 'Crossref'];
+  const readingFields = ['fulltext', 'locator', 'model', 'comparison', 'outcome', 'finding', 'limitations'];
+  const auditFields = ['reviewer', 'method', 'findings', 'conclusion', 'stateOfField', 'nearest', 'conflicts'];
+  const text = s => typeof s === 'string' && Boolean(s.trim());
+  const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+  const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
+  function check(ok, error) { if (!ok) throw Error(error); }
+
+  function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (object(value)) return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical(value[k])).join(',') + '}';
+    return JSON.stringify(value);
+  }
+
+  // SHA-256 (FIPS 180-4) for synchronous, file:// and Node entry points.
+  const roundConstants = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const rotate = (n, bits) => (n >>> bits) | (n << (32 - bits));
+  function hash(str) {
+    if (node) return require('node:crypto').createHash('sha256').update(str).digest('hex');
+    const bytes = new TextEncoder().encode(str);
+    const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
+    padded.set(bytes);
+    padded[bytes.length] = 128;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padded.length - 8, Math.floor(bytes.length / 0x20000000));
+    view.setUint32(padded.length - 4, (bytes.length * 8) >>> 0);
+    const state = Uint32Array.of(0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19);
+    const words = new Uint32Array(64);
+    for (let offset = 0; offset < padded.length; offset += 64) {
+      for (let i = 0; i < 16; i++) words[i] = view.getUint32(offset + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = words[i - 15], y = words[i - 2];
+        words[i] = words[i - 16] + (rotate(x,7) ^ rotate(x,18) ^ (x >>> 3)) +
+          words[i - 7] + (rotate(y,17) ^ rotate(y,19) ^ (y >>> 10));
+      }
+      let [a,b,c,d,e,f,g,h] = state;
+      for (let i = 0; i < 64; i++) {
+        const first = h + (rotate(e,6) ^ rotate(e,11) ^ rotate(e,25)) + ((e & f) ^ (~e & g)) + roundConstants[i] + words[i];
+        const second = (rotate(a,2) ^ rotate(a,13) ^ rotate(a,22)) + ((a & b) ^ (a & c) ^ (b & c));
+        h=g; g=f; f=e; e=(d + first) >>> 0; d=c; c=b; b=a; a=(first + second) >>> 0;
+      }
+      [a,b,c,d,e,f,g,h].forEach((word, i) => { state[i] += word; });
+    }
+    return Array.from(state, n => n.toString(16).padStart(8,'0')).join('');
+  }
+
+  function windowFor(cutoff) {
+    check(typeof cutoff === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cutoff), '截止日格式需要 YYYY-MM-DD');
+    const end = new Date(cutoff + 'T00:00:00Z');
+    check(Number.isFinite(+end) && end.toISOString().slice(0,10) === cutoff, '截止日无效');
+    check(cutoff <= new Date().toISOString().slice(0,10), '查阅截止日不能晚于今天');
+    const month = end.getUTCMonth(), year = end.getUTCFullYear() - 5;
+    const day = Math.min(end.getUTCDate(), new Date(Date.UTC(year, month + 1, 0)).getUTCDate());
+    const start = new Date(Date.UTC(year, month, day + 1));
+    return {from:start.toISOString().slice(0,10), to:cutoff};
+  }
+
+  function register(input, scope) {
+    const caseInput = core.readCase(input);
+    check(object(scope) && text(scope.include) && text(scope.exclude), '请登记纳入与排除标准');
+    const window = windowFor(scope.cutoff);
+    check(Array.isArray(scope.routes) && scope.routes.length >= 2, '请登记至少两种互补检索来源');
+    const routes = scope.routes.map(route => {
+      check(sources.includes(route?.source) && text(route.query), '公开检索来源或检索式无效');
+      return {source:route.source, query:route.query.trim()};
+    });
+    check(sources.every(source => routes.some(route => route.source === source)), '请同时登记 Europe PMC 和 Crossref 的检索式');
+    check(new Set(routes.map(canonical)).size === routes.length, '请合并重复的检索路线');
+    const normalized = {cutoff:scope.cutoff, include:scope.include.trim(), exclude:scope.exclude.trim(), routes};
+    return {schema, input:caseInput, scope:normalized, window};
+  }
+  function create(input, scope) {
+    const header = register(input, scope);
+    return {...header, registration:hash(canonical(header)), decisions:{}, audit:null,
+      routes:header.scope.routes.map(route => ({...route, cursor:null, total:null, done:false, pages:[]}))};
+  }
+  // Work on a separate version so the original cutoff, pages and decisions
+  // remain available for comparison after an independent search finds gaps.
+  function extend(ledger, extraRoutes) {
+    const state = assess(ledger, ledger.input);
+    check(state.valid, state.issues.join('。'));
+    check(Array.isArray(extraRoutes) && extraRoutes.length, '请提供新的补查路径');
+    const next = create(ledger.input, {...ledger.scope, routes:[...ledger.scope.routes, ...extraRoutes]});
+    for (let i = 0; i < ledger.routes.length; i++) next.routes[i] = structuredClone(ledger.routes[i]);
+    next.decisions = structuredClone(ledger.decisions);
+    if (ledger.merges) next.merges = structuredClone(ledger.merges);
+    if (ledger.decisionHistory) next.decisionHistory = structuredClone(ledger.decisionHistory);
+    if (ledger.reader) next.reader = structuredClone(ledger.reader);
+    next.previousReview = {registration:ledger.registration, snapshot:snapshot(ledger), routes:ledger.routes.length};
+    return next;
+  }
+  function checkHeader(ledger, input) {
+    check(ledger?.schema === schema, '缺少近五年文献调研记录或版本不兼容');
+    const bound = register(ledger.input, ledger.scope);
+    check(ledger.registration === hash(canonical(bound)) && canonical(bound.window) === canonical(ledger.window),
+      '案例或已登记的检索范围已更改，请重新登记');
+    check(canonical(bound.input) === canonical(core.readCase(input)), '此文献库与当前案例不匹配');
+    check(Array.isArray(ledger.routes) && ledger.routes.length === bound.scope.routes.length &&
+      object(ledger.decisions), '检索路线或筛读记录结构损坏');
+    ledger.routes.forEach((route, i) => {
+      const spec = bound.scope.routes[i];
+      check(route?.source === spec.source && route.query === spec.query && Array.isArray(route.pages),
+        '实际检索路径与预登记范围不一致');
+    });
+  }
+
+  function checkRecord(row, window) {
+    check(object(row) && text(row.id) && text(row.title) && typeof row.abstract === 'string' &&
+      typeof row.date === 'string', '文献缺少标识、题目或可解析的字段');
+    const url = new URL(row.url);
+    check(url.protocol === 'https:' && !url.username && !url.password, '来源链接需要 HTTPS');
+    check(!row.doi || (typeof row.doi === 'string' && /^10\.\d{4,9}\/\S+$/i.test(row.doi)), '无效 DOI');
+    check(!row.pmid || (typeof row.pmid === 'string' && /^\d+$/.test(row.pmid)), '无效 PMID');
+    // Providers may return dates at year or month precision, with the eligibility
+    // window enforced by their registered publication-date filters.
+    if (row.date) {
+      check(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(row.date), '数据库出版日期格式异常');
+      check(row.date >= window.from.slice(0,row.date.length) && row.date <= window.to.slice(0,row.date.length), '数据库返回窗口外文献，请复查日期及检索记录');
+    }
+  }
+  function inspectRoute(route, window, addition) {
+    const ids = new Set(), cursors = new Set();
+    let total = null, cursor = null, done = false;
+    for (const page of addition ? [...route.pages, addition] : route.pages) {
+      check(!done && object(page) && Array.isArray(page.records) && nonnegative(page.total), '检索分页或总数损坏');
+      check(page.request === search.requestURL({...route,cursor}, window), '分页请求与登记的来源、公开检索词、日期或续页位置不一致');
+      check(total === null || total === page.total, '数据库命中总数发生变化，请重新获取该路径');
+      total = page.total;
+      for (const row of page.records) {
+        checkRecord(row, window);
+        if (route.source === 'Crossref' && /^doi:10\.\d{4,9}\/[^,\s]+$/i.test(route.query))
+          check(row.doi?.toLowerCase() === route.query.slice(4).toLowerCase(), '精确 DOI 请求返回了其他 DOI，本页待复核');
+        check(!ids.has(row.id), '同一检索路径出现重复编号，请复核分页');
+        ids.add(row.id);
+      }
+      check(ids.size <= total, '接收记录数超过数据库命中数');
+      check(page.next === null || text(page.next), '下一页位置无效');
+      done = ids.size === total;
+      if (!done) {
+        check(page.records.length > 0 && text(page.next), '分页提前中断，数据库计数尚未对齐');
+        check(!cursors.has(page.next), '续页位置重复，检索尚未完成');
+        cursors.add(page.next);
+      }
+      cursor = done ? null : page.next;
+    }
+    return {total, cursor, done};
+  }
+  function append(ledger, index, page) {
+    checkHeader(ledger, ledger.input);
+    const route = ledger.routes[index];
+    check(route && !route.done, '检索路径无效或已经结束');
+    // inspectRoute also checks the new request against the cursor derived
+    // from the stored pages, so a stale or concurrently fetched page fails.
+    const addition = structuredClone(page);
+    const updated = inspectRoute(route, ledger.window, addition);
+    const nextRoute = {...route,...updated,pages:[...route.pages,addition]};
+    const routes = ledger.routes.map((existing,i) => i === index ? nextRoute : existing);
+    const merged = records({...ledger,routes});
+    if (Object.keys(ledger.decisions).length || Object.keys(ledger.reader || {}).length) {
+      // A later source can supply a DOI for a PMID-only record or connect
+      // two previous records. Preserve the first case and reopen the latter.
+      const bySource = new Map();
+      for (const row of merged) for (const source of row.sources)
+        bySource.set(source.source + ':' + source.id,row.id);
+      const predecessors = new Map();
+      for (const old of records(ledger)) {
+        const source = old.sources[0], id = bySource.get(source.source + ':' + source.id);
+        if (!predecessors.has(id)) predecessors.set(id,[]);
+        predecessors.get(id).push(old.id);
+      }
+      const decisions = {}, reader = {};
+      for (const [id, prior] of predecessors) {
+        if (prior.length > 1) {
+          decisions[id] = {status:'pending',reason:'补查发现这些记录对应同一研究，请重新核对合并后的题录。',previousIds:prior};
+          ledger.merges ??= [];
+          ledger.merges.push({id, originals:prior.map(oldId => ({id:oldId,
+            decision:ledger.decisions[oldId] ?? null, reader:ledger.reader?.[oldId] ?? null}))});
+        } else {
+          if (ledger.decisions[prior[0]]) decisions[id] = ledger.decisions[prior[0]];
+          if (ledger.reader?.[prior[0]]) reader[id] = ledger.reader[prior[0]];
+        }
+      }
+      ledger.decisions = decisions;
+      if (ledger.reader) ledger.reader = reader;
+    }
+    Object.assign(route,nextRoute);
+    ledger.audit = null;
+    return ledger;
+  }
+
+  function aliases(row, source) {
+    const ids = [source + ':' + row.id];
+    if (row.doi) ids.push('doi:' + row.doi.toLowerCase());
+    if (row.pmid) ids.push('pmid:' + row.pmid);
+    if (row.pmcid) ids.push('pmcid:' + row.pmcid);
+    return ids;
+  }
+
+  function records(ledger) {
+    // Merge a DOI-only and PMID-only record even when the linking record comes last.
+    const parent = new Map();
+    function root(key) {
+      let head = key;
+      while (parent.has(head)) head = parent.get(head);
+      if (head !== key) parent.set(key, head);
+      return head;
+    }
+    const hits = [];
+    for (const route of ledger.routes) for (const page of route.pages) for (const row of page.records) {
+      const keys = aliases(row, route.source);
+      for (const key of keys.slice(1)) {
+        const head = root(keys[0]), other = root(key);
+        if (head !== other) parent.set(other, head);
+      }
+      hits.push({row, route, key:keys[0]});
+    }
+    const grouped = new Map();
+    for (const {row, route, key} of hits) {
+      const group = root(key);
+      const result = grouped.get(group) || {...row, sources:[]};
+      if (result.doi && row.doi) check(result.doi.toLowerCase() === row.doi.toLowerCase(), '同一标识关联多个 DOI，请复核数据库题录后重新检索');
+      if (result.pmid && row.pmid) check(result.pmid === row.pmid, '同一标识关联多个 PMID，请复核数据库题录后重新检索');
+      if (result.pmcid && row.pmcid) check(result.pmcid === row.pmcid, '同一标识关联多个 PMCID，请复核数据库题录后重新检索');
+      for (const field of ['doi','pmid','pmcid','abstract','date','firstAuthor']) if (!result[field] && row[field]) result[field] = row[field];
+      result.sources.push({source:route.source, query:route.query, id:row.id, url:row.url});
+      grouped.set(group, result);
+    }
+    return Array.from(grouped, ([key, row]) => {
+      const stable = row.doi ? 'doi:' + row.doi.toLowerCase() : row.pmid ? 'pmid:' + row.pmid : key;
+      return {...row, id:'R-' + hash(stable).slice(0,24)};
+    });
+  }
+  function evidencePayload(ledger) {
+    const {schema,input,scope,window,registration,routes,decisions} = ledger;
+    return {schema,input,scope,window,registration,routes,decisions,...(ledger.merges ? {merges:ledger.merges}: {})};
+  }
+  function evidenceSnapshot(ledger) {
+    return hash(canonical(evidencePayload(ledger)));
+  }
+  function snapshot(ledger) {
+    const audit = {...ledger.audit};
+    delete audit.snapshot;
+    return hash(canonical({...evidencePayload(ledger),audit}));
+  }
+
+  // Catch explicit access-only dispositions. A reviewer must still verify that
+  // the stated content reason actually satisfies the registered scope.
+  function accessBarrier(reason) {
+    return /pay\s*wall|付费墙|(?:无法|不能|未能|没有|缺少|未取得|未获取|未获得|无权|无权限|未开放|无)[^。；;]{0,12}全文|全文[^。；;]{0,10}(?:缺失|不可得|不可用|未开放|需付费|无法获取|未取得|不可获取|无法访问)|仅(?:能看到|有|提供)摘要|no\s+(?:access\s+to\s+)?full[\s-]*text|full[\s-]*text\s+(?:is\s+|was\s+)?(?:unavailable|inaccessible|missing|not\s+(?:available|accessible|retrieved|found))|(?:cannot|could\s+not|unable\s+to)\s+(?:access|obtain|retrieve)\s+(?:the\s+)?full[\s-]*text/i.test(reason);
+  }
+  function excluded(decision) {
+    return decision?.status === 'exclude' && text(decision.reason) && !accessBarrier(decision.reason);
+  }
+  function disposition(decision) {
+    if (excluded(decision)) return 'exclude';
+    if (decision?.status === 'include' && text(decision.reason) &&
+        readingFields.every(field => text(decision[field]))) return 'include';
+    return 'pending';
+  }
+  function setDecision(ledger, id, decision) {
+    const row = records(ledger).find(item => item.id === id);
+    check(row,'文献编号不属于当前案例');
+    check(object(decision) && ['include','exclude','pending'].includes(decision.status), '无效的筛读决定');
+    if ((decision.recordId && decision.recordId !== id) ||
+        (decision.doi && String(decision.doi).toLowerCase() !== row.doi?.toLowerCase()))
+      throw Error('阅读卡标注的编号或 DOI 与目标文献不一致');
+    const previous = ledger.decisions[id], attempt = ledger.reader?.[id];
+    if (previous && canonical(previous) === canonical(decision)) return;
+    if (previous || attempt) {
+      ledger.decisionHistory ??= [];
+      ledger.decisionHistory.push({id,decision:structuredClone(previous ?? null),reader:structuredClone(attempt ?? null)});
+    }
+    ledger.decisions[id] = structuredClone(decision);
+    if (ledger.reader) delete ledger.reader[id];
+    ledger.audit = null;
+  }
+  function inspect(ledger, input) {
+    const issues = [];
+    const counts = {total:0, included:0, excluded:0, pending:0};
+    const byId = new Map();
+    try {
+      checkHeader(ledger, input);
+      for (const route of ledger.routes) {
+        const state = inspectRoute(route, ledger.window);
+        check(state.total === route.total && state.done === route.done && state.cursor === route.cursor, '登记的分页状态与实际记录不一致');
+        if (!state.done) issues.push(route.source + ' 的检索尚未取全：' + route.query);
+      }
+      for (const study of records(ledger)) byId.set(study.id, study);
+      counts.total = byId.size;
+      for (const key of Object.keys(ledger.decisions)) check(byId.has(key), '筛读决定引用了不在本版本中的文献');
+      for (const [id, study] of byId) {
+        const decision = ledger.decisions[id];
+        const status = disposition(decision);
+        if (status === 'exclude') counts.excluded++;
+        else if (status === 'include') counts.included++;
+        else {
+          counts.pending++;
+          const accessOnly = decision?.status === 'exclude' && accessBarrier(decision.reason || '');
+          if (counts.pending <= 3) issues.push((accessOnly ? '全文获取障碍不能作为排除理由：' : '待完成筛读或补充全文依据：') + study.title);
+        }
+      }
+      if (counts.pending > 3) issues.push('另有 ' + (counts.pending - 3) + ' 条筛读未完成');
+      return {valid:true, issues, counts, byId};
+    } catch (error) {
+      issues.push(error.message);
+      return {valid:false, issues, counts, byId};
+    }
+  }
+  function checkAudit(audit, state, ledger) {
+    check(object(audit) && auditFields.every(field => text(audit[field])), '请补全独立查漏、关键论断核对、研究现状、最相近工作与相反证据的记录');
+    check(audit.unresolved === 0, '请处理独立查漏发现的遗漏或待判定记录，并填写剩余数 0');
+    check(audit.topicDisposition === undefined || ['no_topics','explore'].includes(audit.topicDisposition), '构题决定无效');
+    check(Array.isArray(audit.checkedIds) && new Set(audit.checkedIds).size === audit.checkedIds.length &&
+      audit.checkedIds.every(id => state.byId.has(id)), '查漏记录引用了不在当前文献库中的文献');
+    if (state.counts.included) check(audit.checkedIds.some(id => ledger.decisions[id]?.status === 'include'), '请登记已独立核对的关键纳入文献');
+    check(audit.evidenceSnapshot === evidenceSnapshot(ledger), '核查意见对应的证据版本与当前资料不一致，请开启新一轮核查');
+  }
+  function assess(ledger, input) {
+    const state = inspect(ledger, input);
+    const {issues, counts, valid} = state;
+    if (valid) {
+      if (!ledger.audit) issues.push('尚待独立查漏与证据核对');
+      else {
+        try {
+          checkAudit(ledger.audit, state, ledger);
+          check(ledger.audit.snapshot === snapshot(ledger), '审阅后证据或审阅记录发生变化，请重新核对并封存');
+        } catch (error) { issues.push(error.message); }
+      }
+    }
+    return {valid, ready:valid && !issues.length, issues, counts};
+  }
+  function seal(ledger, audit) {
+    const state = inspect(ledger, ledger.input);
+    check(!state.issues.length, state.issues.join('。'));
+    checkAudit(audit, state, ledger);
+    const result = structuredClone(audit);
+    result.snapshot = snapshot({...ledger, audit:result});
+    ledger.audit = result;
+    return ledger;
+  }
+
+  function corpus(ledger, input) {
+    const state = assess(ledger, input);
+    check(state.ready, state.issues.join('。'));
+    const articles = records(ledger).filter(row => ledger.decisions[row.id].status === 'include').map(row => {
+      const decision = ledger.decisions[row.id];
+      const fields = Object.fromEntries(readingFields.map(key => [key, decision[key]]));
+      return {...row, ...fields, level:'已登记的全文阅读卡', abstract:decision.finding};
+    });
+    return {articles, query:ledger.scope.routes.map(r => r.source + ' ' + r.query).join(' / '),
+      reviewSnapshot:ledger.audit.snapshot};
+  }
+
+  // Escape Markdown syntax and literal HTML in file-supplied titles and notes.
+  function plain(value) {
+    return String(value ?? '').replace(/\s+/g, ' ').replace(/[\\\x60*_[\]#<>|!]/g, '\\$&');
+  }
+  function report(ledger, input) {
+    const state = assess(ledger, input);
+    let lines = ['# 近五年文献调研报告', '', '状态　' + (state.ready ? '已完成登记范围内的文献查阅' : '证据待补'), ''];
+    if (!state.valid) return lines.concat(state.issues.map(plain)).join('\n') + '\n';
+    const counts = state.counts;
+    lines.push(plain(ledger.input.title), '', '## 已登记的范围', '',
+      '公开发表时间　' + ledger.window.from + ' 至 ' + ledger.window.to,
+      '纳入　' + plain(ledger.scope.include), '排除　' + plain(ledger.scope.exclude), '');
+    for (const r of ledger.routes) {
+      const count = r.pages.reduce((n,p) => n + p.records.length, 0);
+      lines.push('- ' + r.source + '　' + plain(r.query) + '　已收 ' + count + ' / ' + (r.total ?? '待检索') + ' 条，' + r.pages.length + ' 页');
+      const retrieved = r.pages.at(-1)?.retrievedAt;
+      if (retrieved) lines.push('  末页取回时间　' + plain(retrieved));
+    }
+    lines.push('', '去重后 ' + counts.total + ' 篇，纳入并完成全文阅读卡 ' + counts.included +
+      ' 篇，排除 ' + counts.excluded + ' 篇，待判或待读 ' + counts.pending + ' 篇。', '');
+    if (state.issues.length) lines.push('## 待解决的问题', '', ...state.issues.map(issue => '- ' + plain(issue)), '');
+    if (ledger.audit) {
+      lines.push('## ' + (state.ready ? '调研结论' : '待复核的调研笔记'), '');
+      for (const [field, label] of [['stateOfField','研究现状'],['nearest','最接近的已有工作'],['conflicts','相反结果与证据边界'],
+        ['reviewer','查漏人员（按登记）'],['method','独立查漏路径'],['findings','查漏或引文核对发现'],['conclusion','核查结论']]) {
+        lines.push('### ' + label, '', plain(ledger.audit[field]), '');
+      }
+      lines.push('已复核编号　' + (Array.isArray(ledger.audit.checkedIds) ? ledger.audit.checkedIds.map(plain).join('、') : '待登记'), '');
+      if (ledger.audit.topicDisposition === 'no_topics' || !counts.included) lines.push('本次未推荐构题。', '');
+      if (state.ready) lines.push('证据版本　' + ledger.audit.snapshot, '');
+    }
+    lines.push('## 逐篇筛读与证据位置', '');
+    for (const row of records(ledger)) {
+      const decision = ledger.decisions[row.id] || {};
+      lines.push('### ' + plain(row.title), '', plain(row.id) + '　' + plain(row.date || '出版日期待核') + '　' + plain(row.url),
+        '检索来源　' + [...new Set(row.sources.map(s => s.source))].join('、'));
+      const saved = disposition(decision);
+      const status = {include:'已纳入并登记全文阅读',exclude:'排除',pending:'待判或待读'}[saved];
+      lines.push('筛读决定　' + status + '　' + plain(decision.reason), '');
+      const attempt = ledger.reader?.[row.id];
+      if (saved === 'pending' && attempt?.status === 'blocked')
+        lines.push('本机筛读待处理　' + plain(attempt.message), '');
+      if (decision.status === 'include') {
+        for (const [key, label] of [['model','研究对象'],['comparison','实际比较'],['outcome','终点'],['finding','主要发现'],
+          ['limitations','限制'],['fulltext','全文来源'],['locator','原文位置']]) {
+          lines.push('- ' + label + '　' + plain(decision[key] || '待补'));
+        }
+        lines.push('');
+      }
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  return {schema, create, extend, append, records, assess, seal, snapshot, evidenceSnapshot, corpus, report, disposition, setDecision};
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = EvidenceReview;
+
+'use strict';
+
+// Real cases reach the candidate engines only through this review boundary.
+const ReviewWorkflow = (() => {
+  const node = typeof module !== 'undefined' && module.exports;
+  const core = node ? require('./core.js') : TopicForge;
+  const review = node ? require('./review.js') : EvidenceReview;
+
+  function reviewed(ledger, input) {
+    const state = review.assess(ledger, input);
+    if (!state.ready) throw Error('文献调研尚未完成。' + state.issues.slice(0, 5).join('。'));
+    return review.corpus(ledger, input);
+  }
+
+  function bind(run, ledger) {
+    run.review = structuredClone(ledger);
+    run.reviewSnapshot = review.snapshot(ledger);
+    run.documentStatus = 'discussion_draft';
+    return run;
+  }
+
+  function recheck(run, ledger, input) {
+    const state = review.assess(ledger, core.readCase(input));
+    if (!state.ready || !run.reviewSnapshot || run.reviewSnapshot !== ledger.audit?.snapshot ||
+        run.reviewSnapshot !== review.snapshot(ledger))
+      throw Error('当前案例或证据版本与构题时不一致，请重新完成文献调研。');
+    return true;
+  }
+
+  function verify(run) {
+    if (!run?.review) throw Error('该运行没有近五年文献调研记录，只能作为历史材料查看。');
+    return recheck(run, run.review, run.input);
+  }
+
+  function generate(ledger, input) {
+    const c = core.readCase(input);
+    const started = performance.now();
+    const {articles} = reviewed(ledger, c);
+    const candidates = [];
+    const audit = ledger.audit;
+    if (audit.topicDisposition !== 'no_topics') {
+      const checked = new Set(audit.checkedIds);
+      const priorities = articles.filter(study => checked.has(study.id));
+      const comparisons = new Set();
+      for (const study of priorities) {
+        if (comparisons.has(study.comparison)) continue;
+        comparisons.add(study.comparison);
+        const card = {
+          id: String.fromCharCode(65 + candidates.length), kind:'独立复核',
+          title: c.outcome + '的复核研究（' + study.model + '）',
+          question: (c.seed ? '围绕研究者提出的“' + c.seed + '”，' : '') + '在' + c.context + '中复核“' + study.comparison + '”时，' + c.outcome + '是否呈现原研究所记录的变化？',
+          hypothesis: '若对象、比较和终点可以对应，独立资料可能重现文献所记录的变化。需同时检验差异缩小或方向相反的情形。',
+          contrast: '文献中的实际对照为“' + study.comparison + '”。先核对该对照在本地资料中的可行性，再按相同定义比较。',
+          readout: '原研究观察“' + study.outcome + '”，本地拟观察“' + c.outcome + '”。预先登记二者的定义、差异及不确定性。',
+          alternative: study.limitations, stop:'若无法建立可比的独立单位、对照或终点，则暂缓该复核。',
+          gap:'审阅者记录的最近邻工作为“' + audit.nearest + '”。本题需判断文献中的限制“' + study.limitations + '”是否也适用于本地情境。',
+          refs:[study.id], available:c.capabilities, missing:['原研究与本地研究对象、比较及观察量的可比性']
+        };
+        candidates.push(card);
+        if (candidates.length === 3) break;
+      }
+    }
+    const run = core.attachPrior({
+      version:core.version, created:new Date().toISOString(), engine:'reviewed-study-rules',
+      input:c, entry:'近五年文献调研后构题', status:candidates.length?'awaiting_selection':'no_candidates',
+      candidates, evidence:articles, searched:review.records(ledger).length, formal_stage_passed:false,
+      metrics:{generation_ms:Math.round(performance.now()-started),model_calls:0,external_calls:0,api_spend:0,human_minutes:null}
+    }, articles, {scope:'本次已核读的纳入研究'});
+    return bind(run, ledger);
+  }
+
+  return {generate, reviewed, bind, recheck, verify};
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = ReviewWorkflow;
+
+'use strict';
+
 // A report uses the selected candidate's evidence, including its exact model quotes.
 const TopicProposals = (() => {
   const core = typeof module === 'object' && module.exports ? require('./core.js') : TopicForge;
 
   function create(run, id) {
+    let provenance = '';
+    if (run.review || run.reviewSnapshot) {
+      const workflow = typeof module === 'object' && module.exports ? require('./review-workflow.js') : ReviewWorkflow;
+      workflow.verify(run);
+      const ledger = run.review, reviewCore = typeof module === 'object' && module.exports ? require('./review.js') : EvidenceReview;
+      const counts = reviewCore.assess(ledger,run.input).counts;
+      provenance = '本轮调研覆盖 ' + ledger.window.from + ' 至 ' + ledger.window.to + '，去重后 ' + counts.total +
+        ' 条，纳入全文阅读 ' + counts.included + ' 篇。本文列出本题直接使用的来源，逐篇筛读记录见该案例的文献调研报告。证据版本 ' + run.reviewSnapshot + '。';
+    }
     const discussion = core.discuss(run, id);
     const card = run.candidates.find(item => item.id === id);
     const input = run.input;
     const review = discussion.prior_art.assessment;
     const references = discussion.evidence.map(source => ({
-      title: source.title, url: source.url, locator: source.locator, level: source.level
+      title: (source.firstAuthor ? source.firstAuthor + '，' : '') + (source.date ? source.date + '，' : '') + source.title,
+      url: source.url, locator: source.locator, level: source.level
     }));
     const background = discussion.evidence.map((source, i) => source.finding + ' [' + (i + 1) + ']');
     const gap = [card.gap];
@@ -754,6 +1398,8 @@ const TopicProposals = (() => {
       }
       gap.push('本次核读记录认为两项研究的关系为“' + review.relation + '”。' + review.known + ' [' + (index + 1) + '，' + review.locator + ']');
       gap.push('据此需要进一步回答的问题为“' + review.remaining + '”');
+    } else if (run.review) {
+      gap.push('调研中记录的最近邻工作为“' + run.review.audit.nearest + '”。相反发现或适用边界为“' + run.review.audit.conflicts + '”。');
     } else {
       gap.push('本题与已有工作的具体差别仍待核读。优先核对原研究的对象、比较条件和主要指标。');
     }
@@ -787,7 +1433,8 @@ const TopicProposals = (() => {
       ['暂停条件与待定事项', [card.stop, '样本量、起止日期与预算待结合可用资源和先导资料确定。']]
     ];
     return {id, title: card.title, caseTitle: input.title, question: card.question,
-      note: run.engine === 'synthetic-interface-fixture' ? '合成演示案例，文献与观测均为虚构。' : '',
+      note: run.review ? '讨论初稿，博士开题的研究设计评审待完成。' + provenance :
+        run.engine === 'synthetic-interface-fixture' ? '合成演示案例，文献与观测均为虚构。' : '历史或示例材料。此讨论稿沿用当时的证据范围。',
       sections, references};
   }
 
@@ -1014,10 +1661,362 @@ async function findPriorArt(card, query) {
 if(typeof module!=='undefined' && module.exports)module.exports={lookup,bodyPassages,displayItems,findPriorArt};
 
 'use strict';
+
+// All drafts and search cursors live in the current case. Export the ledger to resume on another day.
+const ReviewPanel=(()=>{
+  let activeSearch=null, recordPage=0, activeId=null;
+  let auditDraft={}, recordDraft=null;
+  const pageSize=10;
+  const fields=[
+    ['fulltext','全文链接或本地全文标识'],['locator','原文位置（页码、章节、图表）'],
+    ['model','实际研究对象'],['comparison','实际比较条件'],['outcome','观察指标'],
+    ['finding','原文支持的主要发现'],['limitations','研究局限及适用边界']
+  ];
+  const auditFields=[
+    ['reviewer','独立核查者或任务标识'],['method','查漏路径、其他检索词及引用追踪方法'],
+    ['findings','漏项、补查结果及停止理由'],['stateOfField','研究现状'],
+    ['nearest','最接近的已有工作及原文依据'],['conflicts','相反结果、阴性证据及查找范围'],
+    ['conclusion','本次核查结论']
+  ];
+  function reset(){
+    if(activeSearch)activeSearch.stop=true;
+    activeSearch=null;recordPage=0;activeId=null;auditDraft={};recordDraft=null;
+  }
+  function field(parent,label,type,value=''){
+    const wrap=el('label',label),input=el(type==='textarea'?'textarea':'input');
+    if(type!=='textarea')input.type=type;else input.rows=2;
+    input.value=value;wrap.append(input);parent.append(wrap);return input;
+  }
+  function show(){
+    if(!run)$('output').replaceChildren();
+    $('reviewArea').hidden=false;$('reviewArea').replaceChildren();
+    $('caseAction').textContent='查看文献调研';
+    return $('reviewArea');
+  }
+  function queryFields(parent,routes=[]){
+    return ['Europe PMC','Crossref'].map(source=>{
+      const terms=routes.filter(route=>route.source===source).map(route=>route.query);
+      const input=field(parent,source+' 公开检索式','textarea',terms.join('\n'));
+      return {source,input};
+    });
+  }
+  function readRoutes(queries){
+    return queries.flatMap(({source,input})=>input.value.split(/\r?\n/).map(q=>q.trim()).filter(Boolean).map(query=>({source,query})));
+  }
+  function proposeQueries(scope,queries){
+    const box=el('details');box.append(el('summary','从案例起草检索词'));
+    box.append(el('p','勾选可公开的主题词，再将分主题检索和交叉检索加入草案。可在下方编辑同义词、主题标引或限定条件。','guide'));
+    const words=[...new Set(form().keywords)];
+    const choices=words.map(term=>{
+      const check=el('input');check.type='checkbox';
+      const label=el('label',undefined,'check-label');label.append(check,document.createTextNode(term));box.append(label);
+      return {check,term};
+    });
+    const apply=button('用所选词起草检索式',()=>{
+      const selected=choices.filter(choice=>choice.check.checked).map(choice=>choice.term);
+      if(!selected.length){msg('请先勾选可以发送给数据库的主题词。',true);return;}
+      for(const {source,input} of queries){
+        const terms=source==='Europe PMC'?selected.map(word=>'"'+word.replace(/"/g,' ')+'"'):selected;
+        const suggestions=[...terms];
+        if(terms.length>1)suggestions.push(terms.join(source==='Europe PMC'?' AND ':' '));
+        input.value=[...new Set([...input.value.split(/\r?\n/),...suggestions].map(s=>s.trim()).filter(Boolean))].join('\n');
+      }
+      msg('草案已在本地生成，请核对各库检索式后登记。');
+    });
+    box.append(apply);scope.append(box);
+  }
+  function start(priorScope){
+    const box=show(),scope=el('form');scope.id='scopeForm';
+    box.append(el('h3','登记五年检索范围'),scope);
+    const cutoff=field(scope,'检索截止日','date',priorScope?.cutoff||new Date().toISOString().slice(0,10));
+    cutoff.required=true;cutoff.max=new Date().toISOString().slice(0,10);
+    const include=field(scope,'纳入标准','textarea',priorScope?.include||'');include.required=true;
+    const exclude=field(scope,'排除标准','textarea',priorScope?.exclude||'');exclude.required=true;
+    scope.append(el('p','每行写一个公开检索式，可分别检索研究对象、平台及它们的交叉。只会向对应数据库发送此处的检索式和日期范围。','guide'));
+    const queryBox=el('div'),queries=queryFields(queryBox,priorScope?.routes);
+    for(const {source,input} of queries){
+      input.required=true;input.placeholder=source==='Europe PMC'?'例如 (optical character recognition)':'例如 optical character recognition';
+    }
+    proposeQueries(scope,queries);scope.append(queryBox);
+    const submit=el('button','建立调研记录','primary');scope.append(submit);
+    scope.onsubmit=event=>{
+      event.preventDefault();
+      try{
+        const routes=readRoutes(queries);
+        ledger=EvidenceReview.create(form(),{cutoff:cutoff.value,include:include.value.trim(),exclude:exclude.value.trim(),routes});
+        render();msg('范围已登记。点击「检索所有分页」后才发送公开检索式。');
+      }catch(error){msg(error.message,true);}
+    };
+  }
+  function restore(data){
+    const {workspaceDraft:workspace,...snapshot}=data;
+    const input=TopicForge.readCase(snapshot.input);
+    const before=$('intake').querySelectorAll('input,textarea');
+    if([...before].some(f=>f.value.trim())){
+      const matches=JSON.stringify(form())===JSON.stringify(input);
+      if(!matches)throw Error('调研文件属于另一案例。请先选择「新建空白案例」，再恢复该文件。');
+    }
+    const assessment=EvidenceReview.assess(snapshot,input);
+    if(!assessment.valid)throw Error(assessment.issues.join(' '));
+    fill(input);$('example').value='';ledger=snapshot;
+    const drafts=workspace?.baseSnapshot===EvidenceReview.snapshot(snapshot)?workspace:{};
+    const storedAudit=workspace?.audit && typeof workspace.audit==='object'?workspace.audit:{};
+    // A command-line reviewer may have sealed a newer version since this workspace was saved.
+    // Otherwise retain old opinions with their original version so the UI can flag them.
+    auditDraft={...(snapshot.audit||{})};
+    if(!snapshot.audit || drafts===workspace)Object.assign(auditDraft,storedAudit);
+    if(auditDraft.checkedIds!==undefined && !Array.isArray(auditDraft.checkedIds))auditDraft.checkedIds=[];
+    const records=EvidenceReview.records(ledger);
+    const index=records.findIndex(record=>record.id===drafts.recordId);
+    if(index>=0 && drafts.reading && typeof drafts.reading==='object'){
+      activeId=records[index].id;recordPage=Math.floor(index/pageSize);recordDraft=drafts.reading;
+    }
+    render();msg('已恢复调研进度。');
+  }
+  function invalidateAudit(){
+    revision++;ledger.audit=null;clearCandidates();
+  }
+  function reopenOnEdit(){
+    if(!ledger.audit)return;
+    invalidateAudit();
+    $('generateReviewed')?.remove();
+    $('reviewArea').querySelector('.review-summary h3').textContent='近五年文献调研 · 修改后待复核';
+    msg('核查内容已变更。保存筛读并重新提交查漏记录后可构题。');
+  }
+  function saveProgress(){
+    const workspaceDraft={baseSnapshot:EvidenceReview.snapshot(ledger),audit:auditDraft,recordId:activeId,reading:recordDraft};
+    save('TopicForge-五年文献调研进度.json',{...ledger,workspaceDraft});
+    msg('已导出当前分页、筛读与核查进度，包含正在编辑的阅读卡。');
+  }
+  function summary(container,assessment){
+    const counts=assessment.counts;
+    const remaining=ledger.routes.filter(route=>!route.done).length;
+    container.append(el('h3',assessment.ready?'文献调研已结案':'近五年文献调研'),
+      el('p',ledger.window.from+' 至 '+ledger.window.to,'meta'),
+      dl([['检索路径',String(ledger.routes.length-remaining)+' / '+ledger.routes.length+' 已取完'],
+        ['去重后记录',String(counts.total)+' 条 · 纳入 '+counts.included+' · 排除 '+counts.excluded+' · 待处理 '+counts.pending]]));
+    if(assessment.issues.length){
+      const details=el('details');details.append(el('summary','查阅缺口（'+assessment.issues.length+'）'));
+      const list=el('ul');for(const issue of assessment.issues)list.append(el('li',issue));details.append(list);container.append(details);
+    }
+    const scope=el('details');scope.append(el('summary','检索范围与分页进度'),
+      dl([['纳入标准',ledger.scope.include],['排除标准',ledger.scope.exclude]]));
+    for(const route of ledger.routes)scope.append(el('p',route.source+' · '+route.query+' · 已取 '+route.pages.length+' 页 / '+(route.total??'未知')+' 条命中'));
+    container.append(scope);
+  }
+  async function fetchAll(single){
+    if(activeSearch)return;
+    const task={ledger,stop:false};activeSearch=task;
+    const state=$('reviewFetchState'),controls=$('reviewControls');
+    for(const item of controls.querySelectorAll('[data-fetch]'))item.disabled=true;
+    $('pauseReviewFetch').disabled=false;
+    $('reviewEditors').inert=true;
+    const visited=()=>task.ledger===ledger && activeSearch===task;
+    let result='';
+    try{
+      for(const [index,route] of ledger.routes.entries()){
+        while(!route.done && !task.stop){
+          state.textContent=route.source+' · 正在获取第 '+(route.pages.length+1)+' 页…';
+          const page=await ReviewSearch.page(route,ledger.window);
+          if(!visited())return;
+          EvidenceReview.append(ledger,index,page);
+          state.textContent=route.source+' · 已保存 '+route.pages.length+' 页。';
+          if(single)task.stop=true;
+        }
+      }
+      result=ledger.routes.every(route=>route.done)?'登记范围的分页已取完，请逐条筛读。':'分页已暂停，可保存并恢复。';
+    }catch(error){result='检索暂停，已保留成功页。'+error.message;}
+    finally{
+      if(visited()){activeSearch=null;clearCandidates();render();$('reviewFetchState').textContent=result;}
+    }
+  }
+  function fetchControls(container,done){
+    const group=el('div',undefined,'actions');group.id='reviewControls';
+    for(const [label,one] of [['检索所有分页',false],['只取下一页',true]]){
+      const b=button(label,()=>fetchAll(one),one?undefined:'primary');b.dataset.fetch='yes';b.disabled=done;group.append(b);
+    }
+    const pause=button('取完当前页后暂停',()=>{if(activeSearch)activeSearch.stop=true;pause.disabled=true;});
+    pause.id='pauseReviewFetch';pause.disabled=true;group.append(pause);
+    const state=el('p',undefined,'meta');state.id='reviewFetchState';state.setAttribute('role','status');
+    container.append(group,state);
+  }
+  function render(){
+    const assessment=EvidenceReview.assess(ledger,form());
+    if(!assessment.valid)throw Error(assessment.issues.join(' '));
+    const box=show(),head=el('div',undefined,'review-summary'),actions=el('div',undefined,'actions');
+    summary(head,assessment);box.append(head);
+    actions.append(button('保存调研进度',saveProgress),button('下载文献调研报告',()=>{
+      const report=EvidenceReview.report(ledger,form());
+      download('TopicForge-文献调研报告.md',report,'text/markdown;charset=utf-8');
+    }));
+    head.append(actions);fetchControls(box,ledger.routes.every(route=>route.done));
+    actions.append(button('保存当前进度并修订范围',()=>{
+      const scope=ledger.scope;saveProgress();invalidate();start(scope);msg('请编辑范围，建立新版本后重新进行查阅。');
+    }));
+    const editors=el('div');editors.id='reviewEditors';box.append(editors);
+    extensionEditor(editors);
+    const records=EvidenceReview.records(ledger);
+    if(records.length)screening(editors,records);
+    if(ledger.routes.every(route=>route.done)){
+      auditEditor(editors,records);
+      if(assessment.ready && assessment.counts.included && ledger.audit?.topicDisposition!=='no_topics'){
+        const generateButton=button('使用本次调研生成候选',()=>{try{generate();$('output').scrollIntoView({block:'start'});}catch(error){msg(error.message,true);}},'primary');
+        generateButton.id='generateReviewed';editors.append(generateButton);
+      }else if(assessment.ready){
+        editors.append(el('p','本次调研已结案，保留零个候选方向。','status'));
+      }
+    }
+  }
+  function extensionEditor(parent){
+    const details=el('details');
+    details.append(el('summary','追加补查路径'),el('p','独立查漏发现新词或待追踪的 DOI 时，可追加公开检索式。已有分页和筛读记录进入新版，全部路径取完后重新核查。','guide'));
+    const routes=queryFields(details);
+    details.append(button('保存旧版并登记补查',()=>{
+      try{
+        const next=EvidenceReview.extend(ledger,readRoutes(routes));
+        saveProgress();invalidate();ledger=next;render();
+        msg('已切换至补查版本。点击检索按钮后获取追加路径的分页。');
+      }catch(error){msg(error.message,true);}
+    }));
+    parent.append(details);
+  }
+  function screening(parent,records){
+    const area=el('section',undefined,'review-stage');area.append(el('h3','逐条筛读'));
+    const offset=recordPage*pageSize,list=el('ol',undefined,'study-list');list.start=offset+1;
+    for(const item of records.slice(offset,offset+pageSize)){
+      const row=el('li'),d=ledger.decisions[item.id];
+      const label=d?{include:'纳入',exclude:'排除',pending:'待处理'}[EvidenceReview.disposition(d)]:'待筛';
+      row.append(button(item.title,()=>{activeId=item.id;recordDraft=null;render();$('studyEditor')?.scrollIntoView({block:'nearest'});}),
+        el('span',label,'study-status'));list.append(row);
+    }
+    area.append(list);
+    if(records.length>pageSize){
+      const nav=el('div',undefined,'actions');
+      for(const [title,step,disabled] of [['上一页',-1,offset===0],['下一页',1,offset+pageSize>=records.length]]){
+        const b=button(title,()=>{recordPage+=step;activeId=null;render();});b.disabled=disabled;nav.append(b);
+      }
+      nav.append(el('span',(recordPage+1)+' / '+Math.ceil(records.length/pageSize),'meta'));area.append(nav);
+    }
+    const selected=records.find(row=>row.id===activeId);
+    if(selected)studyEditor(area,selected);
+    parent.append(area);
+  }
+  function studyEditor(area,item){
+    const editor=el('div',undefined,'study-editor');editor.id='studyEditor';
+    const link=el('a','打开来源');
+    link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+    editor.append(el('h4',item.title),link,el('p',item.id+' · '+(item.date||'日期待核对'),'meta'),
+      el('p',item.abstract||'本条无摘要，请核对原文。'));
+    const automation=ledger.reader?.[item.id];
+    if(typeof automation?.message==='string')editor.append(el('p','批量筛读记录 · '+automation.message,'guide'));
+    const current=ledger.decisions[item.id];
+    if(current?.evidence && typeof current.evidence==='object'){
+      const sources=el('details');sources.append(el('summary','逐项查看原文摘录'));
+      for(const [key,label] of fields){
+        const excerpt=current.evidence[key];
+        if(typeof excerpt?.quote==='string')sources.append(el('p',label+' · 第 '+excerpt.paragraph+' 段 · '+excerpt.quote));
+      }
+      editor.append(sources);
+    }
+    const saved=recordDraft||ledger.decisions[item.id]||{};
+    const select=el('select');select.setAttribute('aria-label','筛选结论');select.add(new Option('请选择筛选结论',''));select.options[0].disabled=true;select.options[0].hidden=true;
+    for(const [text,value] of [['待补资料','pending'],['排除','exclude'],['纳入并记录全文','include']])select.add(new Option(text,value));
+    select.value=saved.status||'';
+    const label=el('label','筛选结论');label.append(select);editor.append(label);
+    const reason=field(editor,'筛选理由或待补材料','textarea',saved.reason||'');
+    const extra=el('div');editor.append(extra);
+    const values=Object.fromEntries(fields.map(([key,title])=>[key,field(extra,title,'textarea',saved[key]||'')]));
+    function draft(){
+      const value={status:select.value,reason:reason.value.trim()};
+      if(value.status==='include')for(const [key,node] of Object.entries(values))value[key]=node.value.trim();
+      return value;
+    }
+    function changed(){
+      reopenOnEdit();recordDraft=draft();extra.hidden=select.value!=='include';
+    }
+    editor.addEventListener('input',changed);select.addEventListener('change',changed);
+    extra.hidden=select.value!=='include';
+    const saveReading=button('保存此条筛读',()=>{
+      const value=draft();
+      if(!value.status||!value.reason){msg('请选择筛选结论并填写理由。',true);return;}
+      const previous=ledger.decisions[item.id];
+      if(previous && Object.entries(value).every(([key,next])=>previous[key]===next)){
+        recordDraft=null;msg('阅读内容相同，已保留原有记录和来源。');return;
+      }
+      EvidenceReview.setDecision(ledger,item.id,value);invalidateAudit();recordDraft=null;render();msg('已保存本条筛读。');
+    });
+    saveReading.disabled=!ledger.routes.every(route=>route.done);
+    if(saveReading.disabled)editor.append(el('p','各路径取完并完成跨库去重后，可保存此条筛选决定。','guide'));
+    editor.append(saveReading,el('p','切换资料前请保存此条筛读。','guide'));area.append(editor);
+  }
+  function auditEditor(parent,records){
+    const details=el('details',undefined,'review-stage');details.id='independentAudit';details.append(el('summary','独立查漏与调研结论'));
+    details.append(el('p','请由独立核查者复查来源、说明漏项与处置，登记可回看的全文和查漏依据。','guide'));
+    const saved={...(ledger.audit||{}),...auditDraft};
+    const current=EvidenceReview.evidenceSnapshot(ledger);
+    if(Object.keys(saved).length && saved.evidenceSnapshot!==current){
+      details.append(el('p','这份核查意见对应旧版或未标记版本的证据。请针对当前分页与筛读决定开启新一轮核查。','status'),
+        dl(auditFields.filter(([key])=>saved[key]).map(([key,label])=>[label,saved[key]])),
+        button('基于当前证据开启新一轮核查',()=>{
+          invalidateAudit();auditDraft={evidenceSnapshot:current};
+          render();$('independentAudit').open=true;msg('已开启新一轮核查，请重新填写意见和已核对的文献。');
+        }));
+      parent.append(details);return;
+    }
+    const evidenceAtStart=saved.evidenceSnapshot||current;
+    details.addEventListener('toggle',()=>{
+      if(details.open && !auditDraft.evidenceSnapshot)auditDraft.evidenceSnapshot=evidenceAtStart;
+    });
+    const controls=Object.fromEntries(auditFields.map(([key,title])=>[key,field(details,title,key==='reviewer'?'text':'textarea',saved[key]||'')]));
+    const checked=new Set(saved.checkedIds||[]);
+    const ids=field(details,'已独立核对的资料编号（每行一个）','textarea',[...checked].join('\n'));
+    if(records.length){
+      const picker=el('details');picker.append(el('summary','选择已核对的资料'));
+      // Checkboxes are built on demand to keep large result sets responsive.
+      picker.addEventListener('toggle',()=>{
+        if(!picker.open||picker.children.length>1)return;
+        const selected=new Set(lineList(ids.value));
+        for(const record of records){
+          const check=el('input');check.type='checkbox';check.checked=selected.has(record.id);
+          check.onchange=()=>{
+            const s=new Set(lineList(ids.value));if(check.checked)s.add(record.id);else s.delete(record.id);ids.value=[...s].join('\n');remember();
+          };
+          const label=el('label',undefined,'check-label');label.append(check,document.createTextNode(record.title));picker.append(label);
+        }
+      });
+      details.append(picker);
+    }
+    const unresolved=field(details,'未处置的漏项数','number',saved.unresolved??'');unresolved.min='0';unresolved.step='1';
+    const skip=el('input');skip.type='checkbox';skip.checked=saved.topicDisposition==='no_topics';
+    const skipLabel=el('label',undefined,'check-label');skipLabel.append(skip,document.createTextNode('本次保留零个候选'));details.append(skipLabel);
+    function remember(){
+      auditDraft=Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.value.trim()]));
+      auditDraft.evidenceSnapshot=evidenceAtStart;
+      auditDraft.checkedIds=lineList(ids.value);auditDraft.unresolved=unresolved.value===''?null:Number(unresolved.value);
+      auditDraft.topicDisposition=skip.checked?'no_topics':'explore';
+    }
+    details.addEventListener('input',()=>{reopenOnEdit();remember();});
+    details.append(button('提交查漏记录并核验',()=>{
+      try{
+        remember();
+        if(recordDraft)throw Error('请先保存正在编辑的筛读决定，再提交核查。');
+        if(unresolved.value==='')throw Error('请填写未处置的漏项数。');
+        EvidenceReview.seal(ledger,auditDraft);clearCandidates();render();
+        const a=EvidenceReview.assess(ledger,form());msg(a.ready?'文献调研已结案，可下载调研报告。':a.issues.join(' '),!a.ready);
+      }catch(error){msg(error.message,true);}
+    }));
+    parent.append(details);
+  }
+  return {start,restore,reset};
+})();
+
+'use strict';
 const $=id=>document.getElementById(id);
 const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
-let library=TopicForge.readLibrary(initialLibrary), run=null, selected=null, revision=0, libraryRequest=null;
+let run=null, selected=null, revision=0;
+let demo=null, ledger=null;
+let importedLists={};
 let selectedView='memo';
 // Decorative relief, drawn once from a mathematical surface. It uses no case data.
 function drawContours(canvas) {
@@ -1070,12 +2069,54 @@ function emptyState(title, hint) {
   return box;
 }
 function lineList(s){return s.split(/[\r\n,，]+/).map(x=>x.trim()).filter(Boolean);}
-function form(){return TopicForge.readCase(Object.fromEntries(fields.map(f=>[f,lists.includes(f)?lineList($(f).value):$(f).value])));}
+function form(){
+  const input={};
+  for(const name of fields){
+    const value=$(name).value;
+    if(!lists.includes(name))input[name]=value;
+    else if(importedLists[name]?.text===value)input[name]=importedLists[name].items;
+    else input[name]=name==='keywords'?lineList(value):value.split(/\r?\n/).map(item=>item.trim()).filter(Boolean);
+  }
+  return TopicForge.readCase(input);
+}
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 function save(name,data){download(name,JSON.stringify(data,null,2),'application/json;charset=utf-8');}
-function invalidate(){revision++;run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren(emptyState('等待生成候选','填写案例资料或选择示例，然后点击「生成候选课题」。'));msg('');}
-function fill(c){for(const f of fields)$(f).value=lists.includes(f)?(c[f]||[]).join('\n'):(c[f]||'');invalidate();}
-function showLibrary(){$('libInfo').textContent='当前资料库共 '+(Array.isArray(library)?library.length:library.articles.length)+' 条。更换研究领域时可导入相应的资料卡。';}
+function clearCandidates(){
+  run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren();
+}
+function invalidate(){
+  revision++;demo=null;ledger=null;clearCandidates();ReviewPanel.reset();$('libInfo').replaceChildren();
+  $('reviewArea').hidden=true;$('reviewArea').replaceChildren();
+  $('caseAction').textContent='登记检索范围';$('results-title').textContent='文献调研';
+  $('output').replaceChildren(emptyState('等待案例资料','填写案例后点击「登记检索范围」，或恢复一份已保存的调研进度。'));msg('');
+}
+function fill(c){
+  importedLists={};
+  for(const name of fields){
+    if(lists.includes(name)){
+      const items=c[name]||[];
+      $(name).value=items.join('\n');
+      importedLists[name]={text:$(name).value,items};
+    }else $(name).value=c[name]||'';
+  }
+  invalidate();
+}
+function beginDemo(){
+  demo=JSON.stringify(form());$('caseAction').textContent='生成演示候选';
+  $('results-title').textContent='历史演示';$('output').replaceChildren(emptyState('固定案例演示','点击「生成演示候选」查看旧流程样例。编辑案例即可开始新的文献调研。'));
+}
+function isDemo(){return demo!==null && JSON.stringify(form())===demo;}
+function confirmRun(){
+  if(!run)throw Error('请先完成文献调研并生成候选。');
+  if(!isDemo())ReviewWorkflow.recheck(run,ledger,form());
+}
+function runAction(label,fn,cls){
+  const owner=run;
+  return button(label,()=>{
+    try{if(!owner||owner!==run)throw Error('候选已更新，请使用当前结果。');confirmRun();fn();}
+    catch(error){msg(error.message,true);}
+  },cls);
+}
 function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
 function priorDetails(card) {
   const section=el('details',undefined,'prior-panel');
@@ -1202,8 +2243,8 @@ function showComparisonExample(){
   loadSavedRun(snapshot,c);
 }
 function loadSavedRun(snapshot,c,synthetic=false){
-  library={articles:snapshot.prior_art.matches.map((m,i)=>({id:'P'+(i+1),title:m.title,url:m.url,abstract:m.excerpt}))};
-  c.refs=['P1'];libraryRequest=null;showLibrary();
+  beginDemo();const library={articles:snapshot.prior_art.matches.map((m,i)=>({id:'P'+(i+1),title:m.title,url:m.url,abstract:m.excerpt}))};
+  c.refs=['P1'];
   run={version:TopicForge.version,created:snapshot.prior_art.fetched_at,input:form(),engine:synthetic?'synthetic-interface-fixture':'saved-public-example',
     entry:synthetic?'合成界面示例':'已保存的公开候选',status:'awaiting_selection',candidates:[c],formal_stage_passed:false,
     evidence:[{...library.articles[0],finding:snapshot.prior_art.matches[0].excerpt,
@@ -1214,7 +2255,8 @@ function loadSavedRun(snapshot,c,synthetic=false){
 }
 function showProposal(id,box){
   const report=TopicProposals.create(run,id);
-  box.replaceChildren(el('div','方向 '+id+' · 开题报告 · 导师讨论初稿','meta'),el('h2',report.title),
+  if(isDemo())report.note='固定案例演示。'+report.note;
+  box.replaceChildren(el('div','方向 '+id+' · 开题讨论草稿','meta'),el('h2',report.title),
     el('p',report.caseTitle,'meta'),el('blockquote',report.question));
   if(report.note)box.append(el('p',report.note));
   for(const [heading,paragraphs] of report.sections){
@@ -1227,11 +2269,12 @@ function showProposal(id,box){
     p.append(link,el('br'),document.createTextNode([source.level,source.locator].filter(Boolean).join(' · ')));box.append(p);
   }
   const actions=el('div',undefined,'actions');
-  actions.append(button('保存 Word 开题报告',()=>download(TopicProposals.filename(report),ProposalWord.docx(report),
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),'primary'),button('打印开题报告',()=>window.print()));
+  actions.append(runAction('保存 Word 讨论草稿',()=>download(TopicProposals.filename(report).replace('_开题报告.docx','_开题讨论草稿.docx'),ProposalWord.docx(report),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),'primary'),runAction('打印讨论草稿',()=>window.print()));
   box.append(actions);
 }
 function choose(id,focus=true,view='memo'){
+  confirmRun();
   selectedView=view;
   if(focus)selected={id,origin:'browser-user-choice',selected_at:new Date().toISOString()};
   for(const card of $('output').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);
@@ -1245,17 +2288,17 @@ function showMemo(id,box){
   box.replaceChildren(el('div','方向 '+id+' · 导师讨论稿','meta'),el('h2',d.title),el('blockquote',d.pitch),dl(d.sections),el('h3','直接参考资料'));
   for(const r of d.evidence)box.append(ref(r));
   box.append(el('h3','课题查重'),dl(PriorArt.rows(d.prior_art)));
-  const actions=el('div',undefined,'actions');actions.append(button('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),button('打印讨论稿',()=>window.print()),button('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);
+  const actions=el('div',undefined,'actions');actions.append(runAction('保存讨论稿',()=>download('方向-'+id+'-导师讨论稿.md',(isDemo()?'固定案例演示。\n\n':'')+TopicForge.markdown(run,id),'text/markdown;charset=utf-8'),'primary'),runAction('打印讨论稿',()=>window.print()),runAction('保存运行与选择',()=>save('TopicForge-运行与选择.json',{...run,selected,discussion:d})));box.append(actions);
 }
 function generate(){
-  invalidate();run=Array.isArray(library)?TopicForge.makeRun(form(),library):screenAbstracts(form(),library);
-  if(libraryRequest){run.metrics.external_calls=1;run.metrics.lookup_ms=libraryRequest.lookup_ms;run.query=library.query;run.retrieved_at=library.fetched_at;}
+  clearCandidates();run=isDemo()?TopicForge.makeRun(form(),initialLibrary):ReviewWorkflow.generate(ledger,form());
   renderRun();
 }
 function renderRun(){
+  confirmRun();
   const output=$('output');output.replaceChildren();
   if(!run.candidates.length){output.append(emptyState('现有资料与案例没有主题匹配','补充相关资料或核对主题词，再生成候选。'));}else{
-    output.append(el('p',run.entry+' · 命中 '+run.evidence.length+' 条本地资料 · '+run.candidates.length+' 个候选','run-info'));
+    output.append(el('p',(isDemo()?'固定案例演示':'基于已审证据')+' · '+run.evidence.length+' 条关联资料 · '+run.candidates.length+' 个候选','run-info'));
     for(const c of run.candidates){
       const card=el('article',undefined,'card');
       card.dataset.id=c.id;
@@ -1264,49 +2307,74 @@ function renderRun(){
       card.append(head,el('p',c.question,'question'));
       const details=el('details');details.append(el('summary','依据、对照与条件'),dl([['工作假设',c.hypothesis],['对照',c.contrast],['最近邻差异',c.gap],['尚需确认',c.missing.join('、')||'资料卡列出的条件均有文字匹配，仍需研究者确认。'],['停止条件',c.stop]]));
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
-      const act=el('div',undefined,'actions');act.append(button('查看方向 '+c.id+' 的开题报告',()=>choose(c.id,true,'proposal'),'primary'),
-        button('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));card.append(priorDetails(c),details,act);output.append(card);}
-    output.append(button('下载全部开题报告（每题一份 Word）',()=>{
+      const act=el('div',undefined,'actions');act.append(runAction('查看方向 '+c.id+' 的开题讨论草稿',()=>choose(c.id,true,'proposal'),'primary'),
+        runAction('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));
+      if(isDemo())card.append(priorDetails(c));
+      card.append(details,act);output.append(card);}
+    output.append(runAction('下载全部讨论草稿（每题一份 Word）',()=>{
       const entries=run.candidates.map(card=>{
         const report=TopicProposals.create(run,card.id);
-        return [TopicProposals.filename(report),ProposalWord.docx(report)];
+        if(isDemo())report.note='固定案例演示。'+report.note;
+        return [TopicProposals.filename(report).replace('_开题报告.docx','_开题讨论草稿.docx'),ProposalWord.docx(report)];
       });
-      download('TopicForge-开题报告.zip',ProposalWord.archive(entries),'application/zip');
+      download('TopicForge-开题讨论草稿.zip',ProposalWord.archive(entries),'application/zip');
     }));
   }
-  output.append(button('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
+  output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }
-$('intake').addEventListener('submit',e=>{e.preventDefault();try{generate();msg(run.status==='evidence_needed'?'待补充文献资料。':'请选择要深化的方向。');}catch(x){msg(x.message,true);}});
+$('intake').addEventListener('submit',event=>{
+  event.preventDefault();
+  try{
+    if(isDemo()){
+      if(['comparison','field','classification'].includes($('example').value))$('example').onchange();
+      else generate();
+    }else{
+      form();
+      if($('reviewArea').hidden) ReviewPanel.start();
+      $('results').scrollIntoView({block:'start'});
+    }
+  }catch(error){msg(error.message,true);}
+});
 $('intake').addEventListener('input',()=>{invalidate();$('example').value='';});
 $('exportCase').onclick=()=>{try{save('TopicForge-案例.json',form())}catch(e){msg(e.message,true)}};
 $('example').onchange=()=>{
-  if($('example').value==='comparison'){ $('publicQuery').value='';$('searchState').textContent='';showComparisonExample();return; }
-  if(['field','classification'].includes($('example').value)){ $('publicQuery').value='';$('searchState').textContent='';showSavedExample($('example').value==='classification');return; }
-  library=TopicForge.readLibrary(initialLibrary);libraryRequest=null;showLibrary();
-  $('publicQuery').value='';$('searchState').textContent='';
-  const example=exampleCases[$('example').value];
-  fill(example || {});
-  if(!example)$('example').value='';
+  const value=$('example').value;
+  if(value==='comparison'){showComparisonExample();return;}
+  if(['field','classification'].includes(value)){showSavedExample(value==='classification');return;}
+  const example=exampleCases[value];fill(example || {});
+  if(example)beginDemo();else $('example').value='';
 };
-async function readFile(e,apply){const f=e.target.files[0];if(!f)return;const state=revision;
-  try{if(f.size>5000000)throw Error('请选择小于 5 MB 的 JSON 文件');const x=JSON.parse((await f.text()).replace(/^\uFEFF/,''));if(state!==revision)return;apply(x);}catch(x){msg(x.message,true);}finally{e.target.value='';}}
-$('caseFile').onchange=e=>readFile(e,x=>{fill(TopicForge.readCase(x));$('example').value='';msg('案例已导入。');});
-$('libFile').onchange=e=>readFile(e,x=>{if(Array.isArray(x)){library=TopicForge.readLibrary(x);}else{screenAbstracts(exampleCases[0],x);library=x;}libraryRequest=null;invalidate();showLibrary();msg('资料库已替换。');});
-$('example').value='';
-fill({});
-showLibrary();
-
-$('searchPublic').onclick=async()=>{
-  const clicked=$('searchPublic'),query=$('publicQuery').value.trim(),token=revision,started=performance.now();
-  clicked.disabled=true;$('searchState').textContent='正在查找公开摘要…';
+async function readFile(event,apply){
+  const field=event.target,file=field.files[0];
+  if(!file)return;
+  if(demo!==null){invalidate();$('example').value='';}
+  const token=++revision;
   try{
-    const corpus=await lookup(query);
-    if(token!==revision||query!==$('publicQuery').value.trim()){$('searchState').textContent='案例或检索词已改变，请重新查询。';return;}
-    library=corpus;libraryRequest={lookup_ms:Math.round(performance.now()-started)};
-    invalidate();showLibrary();$('searchState').textContent='已收到 '+corpus.articles.length+' 条摘要。请生成候选。';
-  }catch(e){$('searchState').textContent='检索未完成，当前资料库仍可用。'+e.message;}
-  finally{clicked.disabled=false;}
-};
+    const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(token===revision)apply(data);
+  }catch(error){if(token===revision)msg(error.message,true);}
+  finally{field.value='';}
+}
+$('caseFile').onchange=event=>readFile(event,input=>{
+  fill(TopicForge.readCase(input));$('example').value='';msg('案例已导入。请登记检索范围。');
+});
+$('reviewFile').onchange=event=>readFile(event,data=>ReviewPanel.restore(data));
+$('libFile').onchange=event=>readFile(event,data=>{
+  let records;
+  if(Array.isArray(data))records=TopicForge.readLibrary(data);
+  else{
+    if(!Array.isArray(data?.articles))throw Error('请选择资料卡或含 articles 的摘要文件。');
+    records=data.articles;
+    if(records.some(row=>typeof row?.title!=='string'||typeof row.abstract!=='string'||
+      typeof row.url!=='string'||new URL(row.url).protocol!=='https:'))throw Error('摘要文件含无效的题名、摘要或 HTTPS 链接。');
+  }
+  invalidate();$('example').value='';
+  const box=$('libInfo');box.append(el('p','导入 '+records.length+' 条既有线索，可用来拟定检索词和独立查漏。'));
+  const list=el('ol');
+  for(const record of records){const link=el('a',record.title);link.href=record.url;link.target='_blank';link.rel='noopener noreferrer';const row=el('li');row.append(link);list.append(row);}
+  box.append(list);msg('依据当前案例登记检索范围后即可开始调研。');
+});
+$('example').value='';fill({});
 </script>
 </body>
 </html>

@@ -109,6 +109,24 @@ a { color: var(--accent); text-underline-offset: .19em; }
 .status.error { color: #ffac9b; }
 footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
 [hidden] { display: none !important; }
+.review-summary, .review-stage { overflow-wrap: anywhere; }
+.review-stage { margin: 22px 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.review-summary details { margin-top: 10px; }
+.review-summary dl { margin: 8px 0 16px; }
+.review-summary dt { display: inline-block; margin-right: 8px; }
+.review-summary dd { display: inline; }
+.review-summary dd::after { content: ""; display: block; }
+.study-list { padding-left: 22px; }
+.study-list li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.study-list button { text-align: left; border-color: transparent; background: transparent; padding: 4px; color: var(--accent); }
+.study-status { margin-left: 8px; font-size: 12px; color: var(--mint); white-space: nowrap; }
+.study-editor { margin-top: 16px; padding: 14px; background: var(--well); border-radius: 8px; }
+.study-editor h4 { margin: 0 0 6px; }
+.study-editor p { margin: 8px 0; }
+.check-label { display: flex; align-items: baseline; gap: 7px; }
+label.check-label input[type=checkbox] { width: auto; display: inline-block; }
+#scopeForm button, #reviewEditors button.primary { margin-top: 10px; }
+#reviewArea:not([hidden]) + #output:empty { display: none; }
 @media (hover: hover) {
   button:hover:not(:disabled), .files:hover { border-color: var(--accent); }
   button.primary:hover:not(:disabled) { background: #ffcca0; }

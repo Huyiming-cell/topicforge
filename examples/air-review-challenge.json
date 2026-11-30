@@ -1,0 +1,9 @@
+{
+  "reviewer": "公开试点独立 AI 查漏",
+  "rationale": "用两篇前后向引文检验初始 PurpleAir 关键词能否找回带独立参比的现场研究。一篇见 Barkjohn 2022 参考文献 28，另一篇的补充材料参考文献 12 引用 Barkjohn。",
+  "knownDois": ["10.5194/amt-15-3315-2022", "10.1039/d3ea00170a"],
+  "routes": [
+    {"source": "Crossref", "query": "doi:10.5194/amt-15-3315-2022"},
+    {"source": "Crossref", "query": "doi:10.1039/d3ea00170a"}
+  ]
+}

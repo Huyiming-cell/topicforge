@@ -5,12 +5,22 @@ const TopicProposals = (() => {
   const core = typeof module === 'object' && module.exports ? require('./core.js') : TopicForge;
 
   function create(run, id) {
+    let provenance = '';
+    if (run.review || run.reviewSnapshot) {
+      const workflow = typeof module === 'object' && module.exports ? require('./review-workflow.js') : ReviewWorkflow;
+      workflow.verify(run);
+      const ledger = run.review, reviewCore = typeof module === 'object' && module.exports ? require('./review.js') : EvidenceReview;
+      const counts = reviewCore.assess(ledger,run.input).counts;
+      provenance = '本轮调研覆盖 ' + ledger.window.from + ' 至 ' + ledger.window.to + '，去重后 ' + counts.total +
+        ' 条，纳入全文阅读 ' + counts.included + ' 篇。本文列出本题直接使用的来源，逐篇筛读记录见该案例的文献调研报告。证据版本 ' + run.reviewSnapshot + '。';
+    }
     const discussion = core.discuss(run, id);
     const card = run.candidates.find(item => item.id === id);
     const input = run.input;
     const review = discussion.prior_art.assessment;
     const references = discussion.evidence.map(source => ({
-      title: source.title, url: source.url, locator: source.locator, level: source.level
+      title: (source.firstAuthor ? source.firstAuthor + '，' : '') + (source.date ? source.date + '，' : '') + source.title,
+      url: source.url, locator: source.locator, level: source.level
     }));
     const background = discussion.evidence.map((source, i) => source.finding + ' [' + (i + 1) + ']');
     const gap = [card.gap];
@@ -24,6 +34,8 @@ const TopicProposals = (() => {
       }
       gap.push('本次核读记录认为两项研究的关系为“' + review.relation + '”。' + review.known + ' [' + (index + 1) + '，' + review.locator + ']');
       gap.push('据此需要进一步回答的问题为“' + review.remaining + '”');
+    } else if (run.review) {
+      gap.push('调研中记录的最近邻工作为“' + run.review.audit.nearest + '”。相反发现或适用边界为“' + run.review.audit.conflicts + '”。');
     } else {
       gap.push('本题与已有工作的具体差别仍待核读。优先核对原研究的对象、比较条件和主要指标。');
     }
@@ -57,7 +69,8 @@ const TopicProposals = (() => {
       ['暂停条件与待定事项', [card.stop, '样本量、起止日期与预算待结合可用资源和先导资料确定。']]
     ];
     return {id, title: card.title, caseTitle: input.title, question: card.question,
-      note: run.engine === 'synthetic-interface-fixture' ? '合成演示案例，文献与观测均为虚构。' : '',
+      note: run.review ? '讨论初稿，博士开题的研究设计评审待完成。' + provenance :
+        run.engine === 'synthetic-interface-fixture' ? '合成演示案例，文献与观测均为虚构。' : '历史或示例材料。此讨论稿沿用当时的证据范围。',
       sections, references};
   }
 
