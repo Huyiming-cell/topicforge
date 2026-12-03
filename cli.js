@@ -22,6 +22,7 @@ const usage=[
   'node cli.js model CASE.json REVIEW.json NEW_DIR LOCAL_MODEL [PORT]',
   'node cli.js select RUN_DIR OPTION',
   'node cli.js proposals RUN_DIR NEW_DIR',
+  'node cli.js proposals-reviewed RUN_DIR_OR_JSON NEW_DIR WRITER_MODEL REVIEWER_MODEL [PORT] [A,B]',
   'node cli.js lookup "公开检索词" NEW_SOURCES.json'
 ].join('\n');
 function saveRun(dir,input,library,run){
@@ -59,14 +60,18 @@ async function main([cmd,...a]){
     saveRun(dir,input,ledger,run);
     console.log(run.status, ...run.candidates.map(c=>'\n'+c.id+' '+c.title));return;
   }
+  if(cmd==='proposals-reviewed' && a.length>=4 && a.length<=6){
+    const [source,dest,author,reviewer,port,selection]=a;
+    const run=fs.statSync(source).isDirectory()?readSavedRun(source).run:read(source);
+    const result=await require('./proposal-batch.js').generateBatch(run,dest,{
+      author,reviewer,port,ids:selection?.toUpperCase().split(',').map(id=>id.trim())
+    });
+    for(const item of result.items)console.log(item.id,item.status,item.file || item.reason);
+    if(result.items.some(item=>item.status!=='ai_reviewed'))process.exitCode=1;
+    return;
+  }
   if((cmd==='select' || cmd==='proposals') && a.length===2){
-    const [dir,choice]=a, manifest=read(path.join(dir,'manifest.json'));
-    for(const k of ['case.json','sources.json','run.json']){
-      if(digest(fs.readFileSync(path.join(dir,k)))!==manifest.hashes[k]) throw Error('运行文件不完整或已更改：'+k);
-    }
-    const run=read(path.join(dir,'run.json')), input=core.readCase(read(path.join(dir,'case.json')));
-    workflow.verify(run);
-    workflow.recheck(run,read(path.join(dir,'sources.json')),input);
+    const [dir,choice]=a, {run,manifest}=readSavedRun(dir);
     if(cmd==='proposals'){
       const proposals=require('./proposal.js'),word=require('./proposal-word.js');
       if(!run.candidates.length)throw Error('本次运行尚无候选课题');
@@ -87,5 +92,15 @@ async function main([cmd,...a]){
     console.log(path.join(dest,'discussion.md'));return;
   }
   throw Error(usage);
+}
+function readSavedRun(dir){
+  const manifest=read(path.join(dir,'manifest.json'));
+  for(const k of ['case.json','sources.json','run.json']){
+    if(digest(fs.readFileSync(path.join(dir,k)))!==manifest.hashes[k]) throw Error('运行文件不完整或已更改：'+k);
+  }
+  const run=read(path.join(dir,'run.json')), input=core.readCase(read(path.join(dir,'case.json')));
+  workflow.verify(run);
+  workflow.recheck(run,read(path.join(dir,'sources.json')),input);
+  return {run,manifest};
 }
 main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -87,6 +87,10 @@ async function reviewedCase(browser){
   const report=(await save('下载文献调研报告')).toString();
   assert.match(report,/Table 2, p\. 4/);assert.match(report,/反光图像的字符错误率更高/);
   await click('使用本次调研生成候选');
+  await page.getByText('批量撰写与复审博士开题报告',{exact:true}).click();
+  const batchInput=JSON.parse(await save('保存用于批量写作的候选文件'));
+  assert.equal(batchInput.reviewSnapshot,batchInput.review.audit.snapshot);
+  assert.equal(batchInput.candidates[0].id,'A');
   await click('查看方向 A 的开题讨论草稿');
   assert.match(await page.locator('#paper').innerText(),/Table 2, p\. 4/);
   assert.match(await page.locator('#paper').innerText(),/研究设计评审待完成/);

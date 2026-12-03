@@ -77,7 +77,7 @@ const ProposalWord = (() => {
 
   function docx(report) {
     const relations = [rel('styles', 'styles', 'styles.xml')];
-    const body = [para('开题报告  ·  导师讨论初稿  /  方向 ' + report.id, 'Caption'), para(report.title, 'Title'),
+    const body = [para((report.caption || '开题报告  ·  导师讨论初稿') + '  /  方向 ' + report.id, 'Caption'), para(report.title, 'Title'),
       para(report.caseTitle, 'Caption'), para(report.question)];
     if (report.note) body.push(para(report.note, 'Caption'));
     for (const [heading, paragraphs] of report.sections) {

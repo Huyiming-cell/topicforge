@@ -307,6 +307,15 @@ function renderRun(){
       });
       download('TopicForge-开题讨论草稿.zip',ProposalWord.archive(entries),'application/zip');
     }));
+    if(!isDemo()){
+      const panel=el('details',undefined,'review-stage');
+      panel.append(el('summary','批量撰写与复审博士开题报告'),
+        el('p','保存候选文件，在本机模型服务启动后，从 TopicForge 目录运行这条命令。将两个模型名替换为服务中的名称。','guide'),
+        el('code','node cli.js proposals-reviewed TopicForge-候选.json reports WRITER_MODEL REVIEWER_MODEL'),
+        runAction('保存用于批量写作的候选文件',()=>save('TopicForge-候选.json',run)),
+        el('p','每个方向输出一份独立 Word 和两轮评语。需要实质修改的方向在文件名中标为待修订。','guide'));
+      output.append(panel);
+    }
   }
   output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }

@@ -62,6 +62,19 @@ node cli.js proposals run-air air-proposals
 
 `select` 和 `proposals` 用于有候选的运行。也可用 `node cli.js model examples/air.json air-review-v2.json model-run YOUR_MODEL 8080` 从已复核材料构题。输出目录和新报告文件需要使用新名称。每次构题保存案例、证据、候选和 SHA-256 文件清单。查看全部命令可运行 `node cli.js --help`。
 
+### 批量撰写与复审博士开题报告
+
+在工作台的真实案例中展开「批量撰写与复审博士开题报告」，保存候选文件，或直接使用 CLI 的运行目录。启动兼容聊天接口、支持 JSON 输出的本机模型服务。分别填写撰写和评审角色的模型名。同一服务可以提供两个模型，也可以让一个模型分会话扮演两个角色。
+
+~~~sh
+node cli.js proposals-reviewed run-air reports WRITER_MODEL REVIEWER_MODEL 8080
+node cli.js proposals-reviewed TopicForge-候选.json selected-reports WRITER_MODEL REVIEWER_MODEL 8080 A,C
+~~~
+
+命令核验案例的五年调研版本，按题分批考察全部已纳入的全文阅读卡，并保留各题的直接引用。每一题依次经过起草、单独一轮 AI 评审、返修和复审。正文涉及先例的论述关联阅读卡编号、段落引证和原文定位。程序检查摘录是否存在于对应阅读卡，主张与论文之间的科学关系由评审判断。全文卡或报告超过模型窗口时，须更换支持该长度的模型或检查服务设置。
+
+每个方向有自己的 Word 文件、分题证据、前后稿和两轮评语。批次目录的 `batch.json` 列出本轮所选方向和逐题结果。所有复审维度均获 AI 认可的文件标为「AI复审稿」，有未解决意见的文件标为「待修订」，失败的方向保存已完成的步骤。存在待修订或失败的方向时，命令退出码为 1，可指定这些方向并换新目录重跑。AI 意见供开题讨论，正式评定由使用单位决定。
+
 ## What the release verifies
 
 The public PurpleAir trial retrieved 298 Europe PMC records and 72 Crossref records with the example scope, yielding 343 distinct records. An independent citation check recovered one field study missing from that search. Adding it produced a 344-record review with one full-text card and 343 pending decisions. Both generation commands stopped at that point. This is a reproducible example of detecting a missed study. Index contents and counts can change. [Missed field study](https://doi.org/10.5194/amt-15-3315-2022) · [Study read in full](https://doi.org/10.3390/s22249669)
