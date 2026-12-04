@@ -127,6 +127,16 @@ footer { padding: 16px 0 24px; border-top: 1px solid var(--line); }
 label.check-label input[type=checkbox] { width: auto; display: inline-block; }
 #scopeForm button, #reviewEditors button.primary { margin-top: 10px; }
 #reviewArea:not([hidden]) + #output:empty { display: none; }
+/* Keep reading actions visible before the full search log. */
+.result-count { margin: 16px 0 8px; font-weight: 600; }
+.paper-hits { display: grid; gap: 10px; margin: 10px 0 16px; }
+.paper-hit { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); overflow-wrap: anywhere; }
+.paper-hit h4 { margin: 0; font-size: 15px; }
+.paper-hit h4 a { color: var(--ink); }
+.paper-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.paper-links a { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-size: 13px; }
+.paper-hit p { margin: 8px 0 0; }
+.paper-hit summary { width: fit-content; }
 @media (hover: hover) {
   button:hover:not(:disabled), .files:hover { border-color: var(--accent); }
   button.primary:hover:not(:disabled) { background: #ffcca0; }

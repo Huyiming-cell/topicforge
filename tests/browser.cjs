@@ -10,7 +10,7 @@ async function questionSearch(browser) {
     await page.route('https://eutils.ncbi.nlm.nih.gov/**',async route=>{
       const u=new URL(route.request().url());
       if(u.pathname.endsWith('esearch.fcgi')){
-        await route.fulfill({json:{esearchresult:{count:'1',idlist:['42']}}});return;
+        await route.fulfill({json:{esearchresult:{count:'2',idlist:['42','43']}}});return;
       }
       const entry='<PubmedArticle><MedlineCitation><PMID>42</PMID><Article><ArticleTitle>Sensor noise</ArticleTitle>'+
         '<Abstract><AbstractText>RMS sensor noise changes with temperature.</AbstractText></Abstract></Article></MedlineCitation>'+
@@ -18,7 +18,9 @@ async function questionSearch(browser) {
       const article='<article><front><article-meta><article-id pub-id-type="pmcid">PMC42</article-id></article-meta></front>'+
         '<body><sec><title>Results</title><p>We measured RMS sensor noise (Fig. 2b).</p></sec>'+
         '<fig id="f2"><label>Fig. 2</label><caption><p>b) RMS noise at each temperature.</p></caption></fig></body></article>';
-      await route.fulfill({contentType:'application/xml',body:u.searchParams.get('db')==='pubmed'?entry:article});
+      await route.fulfill({contentType:'application/xml',body:u.searchParams.get('db')==='pubmed'?entry+
+        '<PubmedArticle><MedlineCitation><PMID>43</PMID><Article><ArticleTitle>Unrelated ice record</ArticleTitle>'+
+        '<Abstract><AbstractText>Frozen lakes.</AbstractText></Abstract></Article></MedlineCitation></PubmedArticle>':article});
     });
     await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
     await page.getByText('用一个问题查相近论文',{exact:true}).click();
@@ -26,12 +28,26 @@ async function questionSearch(browser) {
     await page.getByRole('button',{name:'查这个问题'}).click();
     const box=page.locator('#questionResults');
     await box.getByRole('button',{name:'保存本次查重'}).waitFor();
+    assert.equal(await box.locator('.paper-hit').count(),1);
+    assert.equal(await box.getByRole('link',{name:'Sensor noise',exact:true}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/42/');
+    assert(!(await box.innerText()).includes('PubMed 检索式'));
+    assert(await box.getByRole('link',{name:'查看图 2',exact:true}).isVisible());
+    const filter=box.getByLabel('在本次结果中查找');
+    await filter.fill('unrelated');
+    const filtered=box.locator('.paper-hit');
+    assert.equal(await filtered.count(),1);
+    assert.equal(await filtered.getByRole('link',{name:'打开论文'}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/43/');
+    assert.match(await filtered.innerText(),/本次未定位具体图表/);
+    assert.equal(await filtered.getByRole('link',{name:'去 PubMed 找图注'}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/43/#figures');
+    await filter.fill('no such paper');assert.match(await box.innerText(),/没有匹配/);
+    await filter.fill('');
+    await box.getByText('查看匹配依据',{exact:true}).click();
     assert.match(await box.innerText(),/作者报告的测量 · Fig. 2b/);
-    assert.equal(await box.getByRole('link',{name:'查看 Fig. 2',exact:true}).getAttribute('href'),
+    assert.equal(await box.getByRole('link',{name:'查看图 2',exact:true}).getAttribute('href'),
       'https://pmc.ncbi.nlm.nih.gov/articles/PMC42/#f2');
     const [file]=await Promise.all([page.waitForEvent('download'),box.getByRole('button',{name:'保存本次查重'}).click()]);
     const report=JSON.parse(fs.readFileSync(await file.path(),'utf8')).prior_art;
-    assert.equal(report.screened,1);
+    assert.equal(report.screened,2);
     assert.equal(report.matches[0].locations.readouts[0].label,'Fig. 2b');
   } finally {await page.close();}
 }
@@ -248,6 +264,7 @@ async function reviewedCase(browser){
     assert.deepEqual(network,[]);
     await page.selectOption('#example','comparison');
     await expandPrior();
+    await panel.getByText('查看匹配依据',{exact:true}).first().click();
     assert.match(await panel.innerText(),/3\.70 kg\/m³/);
     assert.match(await panel.getByLabel('条件 A',{exact:true}).inputValue(),/drip irrigation/);
     await panel.locator('.original-order summary').click();
@@ -278,6 +295,7 @@ async function reviewedCase(browser){
     await panel.getByLabel(/公开检索词/).fill('nest initiation');
     await panel.getByRole('button',{name:'查找相近论文'}).click();
     await panel.getByText('检索完成。',{exact:true}).waitFor();
+    await panel.getByText('查看匹配依据',{exact:true}).first().click();
     assert.match(await panel.innerText(),/We compared nest initiation dates across sites/);
     assert.equal(new URL(network[0]).searchParams.get('query'),'(nest initiation) AND HAS_ABSTRACT:Y');
     assert.equal(new URL(network[1]).pathname,'/europepmc/webservices/rest/PMC1234/fullTextXML');
@@ -319,6 +337,7 @@ async function reviewedCase(browser){
     await panel.getByLabel('观察指标',{exact:true}).fill('oxygen uptake');
     await panel.getByRole('button',{name:'查找相近论文'}).click();
     await panel.getByText('检索完成。',{exact:true}).waitFor();
+    await panel.getByText('查看匹配依据',{exact:true}).first().click();
     assert.match(await panel.innerText(),/Oxygen uptake was lower during drafting/);
     assert.match(await panel.innerText(),/优先核读 1/);
     assert.equal(new URL(network[before]).searchParams.get('query'),'(cycling) AND HAS_ABSTRACT:Y');

@@ -6,7 +6,7 @@ TopicForge is a local-first research workbench. Enter a research setting, availa
 
 ## 只查一个研究问题
 
-打开工作台的「用一个问题查相近论文」，输入可公开的英文问题，也可在命令行直接运行。无需先填写案例。
+打开工作台的「用一个问题查相近论文」，输入可公开的英文问题，也可在命令行直接运行。无需先填写案例。 结果先显示最多三篇优先核读的论文，题名和已定位的图表均可点击。在「在本次结果中查找」输入题名中的词或 DOI，可筛选整批题录。
 
 ~~~sh
 node cli.js prior-art "Does evening light exposure change sleep timing?" search-result.json

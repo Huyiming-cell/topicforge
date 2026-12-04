@@ -205,6 +205,22 @@ const PriorArt = (() => {
       status:groups?(matches.length?'优先核读对照线索':'未定位符合条件的比较'):matches.length?'待核读相近研究':'未找到可对照资料',
       matches,proposed:card.comparison || card.contrast || card.question};
   }
+  function matchRows(m,groups) {
+    const lines=[['资料中的依据 · '+m.locator,m.excerpt]];
+    if(groups && m.basis)lines.push(['入选原因',m.basis]);
+    if(m.context)lines.push(['同段下文',m.context]);
+    if(m.locations){
+      if(m.locations.review)lines.push(['研究类型','综述或荟萃分析；确认原始比较需核对所引研究。']);
+      for(const [role,label] of [['comparison','方法与比较线索'],['result','结果线索']]){
+        const entry=m.locations[role];
+        lines.push([label+(entry?' · '+entry.locator:''),entry?.text||'未定位，请核读原文。']);
+      }
+      for(const r of m.locations.readouts || [])lines.push(['作者报告的测量 · '+r.label,r.text+' · '+r.url]);
+      for(const item of m.locations.displays)lines.push([item.label+' · '+item.basis,item.caption+' · '+item.url]);
+    }
+    if(m.full_text_status)lines.push(['本次可读范围',m.full_text_status]);
+    return lines;
+  }
   function rows(report) {
     const lines=[['查找范围',report.scope+' · '+report.screened+' 条'+(report.query?' · '+report.query:'')]];
     if(report.warning)lines.push(['检索提示',report.warning]);
@@ -213,19 +229,7 @@ const PriorArt = (() => {
     if(report.groups)lines.push(['条件 A',report.groups.a.join(' / ')],['条件 B',report.groups.b.join(' / ')],['观察指标',report.groups.outcome.join(' / ')]);
     if(!report.matches.length)lines.push(['核读进度',(report.groups?'本次可读材料未定位同时符合两组和指标的比较':'未找到可对照资料')+'，新颖性待查。']);
     for (const [i,m] of report.matches.entries()) {
-        lines.push([(report.groups?'优先核读 ':'相近资料 ')+(i+1),m.title],['资料中的依据 · '+m.locator,m.excerpt]);
-        if(report.groups&&m.basis)lines.push(['入选原因',m.basis]);
-      if(m.context)lines.push(['同段下文',m.context]);
-      if(m.locations){
-        if(m.locations.review)lines.push(['研究类型','综述或荟萃分析；确认原始比较需核对所引研究。']);
-        for(const [role,label] of [['comparison','方法与比较线索'],['result','结果线索']]){
-          const entry=m.locations[role];
-          lines.push([label+(entry?' · '+entry.locator:''),entry?.text||'未定位，请核读原文。']);
-        }
-        for(const r of m.locations.readouts || [])lines.push(['作者报告的测量 · '+r.label,r.text+' · '+r.url]);
-        for(const item of m.locations.displays)lines.push([item.label+' · '+item.basis,item.caption+' · '+item.url]);
-      }
-      if(m.full_text_status)lines.push(['本次可读范围',m.full_text_status]);
+      lines.push([(report.groups?'优先核读 ':'相近资料 ')+(i+1),m.title],...matchRows(m,report.groups));
     }
     for(const [i,lead] of (report.leads || []).entries()){
       lines.push(['延伸阅读 '+(i+1),lead.title],['对照仍待核实',lead.note]);
@@ -242,6 +246,6 @@ const PriorArt = (() => {
     }
     return lines;
   }
-  return {rank,rows,abstractRelevance};
+  return {rank,rows,matchRows,abstractRelevance};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;

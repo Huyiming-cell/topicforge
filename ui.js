@@ -106,40 +106,88 @@ function runAction(label,fn,cls){
   },cls);
 }
 function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
-function renderPriorReport(report,content) {
-  content.replaceChildren(dl(PriorArt.rows(report)));
-  for(const m of [...report.matches,...(report.leads||[])]) {
-    const a=el('a','打开原文 · '+m.title);
-    a.href=m.url;a.target='_blank';a.rel='noopener noreferrer';
-    const line=el('p');line.append(a);content.append(line);
-    if(m.locations && !m.locations.displays.length && /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/\d+\/$/.test(m.url)){
-      const figures=el('a','到 PubMed 核对是否有图注');
-      figures.href=m.url+'#figures';figures.target='_blank';figures.rel='noopener noreferrer';
-      const line=el('p');line.append(figures);content.append(line);
-    }
-    for(const item of m.locations?.displays || []){
-      const link=el('a','查看 '+item.label);link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-      const row=el('p');row.append(link);content.append(row);
-    }
+function paperLink(text,url,cls) {
+  const link=el('a',text,cls);
+  link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+  return link;
+}
+function paperCard(paper,kind,groups) {
+  const card=el('article',undefined,'paper-hit');
+  const title=el('h4');
+  title.append(paperLink(paper.title,paper.url));
+  card.append(title);
+  const actions=el('div',undefined,'paper-links');
+  actions.append(paperLink('打开论文',paper.url));
+  const figures=(paper.locations?.displays || []).filter(item=>item.url && item.url!==paper.url);
+  for(const item of figures){
+    const figure=/^(?:fig(?:ure)?\.?)\s*(\d+[a-z]?)\.?$/i.exec(item.label);
+    const table=/^table\s*(\d+[a-z]?)\.?$/i.exec(item.label);
+    const label=figure?'查看图 '+figure[1]:table?'查看表 '+table[1]:'查看 '+item.label;
+    actions.append(paperLink(label,item.url));
   }
-  if(report.retrieved?.length){
+  if(!figures.length){
+    const id=/^https:\/\/(?:pubmed\.ncbi\.nlm\.nih\.gov\/|europepmc\.org\/article\/MED\/)(\d+)\/?$/i.exec(paper.url)?.[1];
+    if(id)actions.append(paperLink('去 PubMed 找图注','https://pubmed.ncbi.nlm.nih.gov/'+id+'/#figures'));
+  }
+  card.append(actions);
+  const notes=[paper.full_text_status || paper.coverage, !figures.length?'本次未定位具体图表':''].filter(Boolean);
+  if(notes.length)card.append(el('p',notes.join(' · '),'meta'));
+  if(kind==='match' || kind==='lead'){
+    const details=el('details');
+    details.append(el('summary','查看匹配依据'));
+    if(kind==='match')details.append(dl(PriorArt.matchRows(paper,groups)));
+    else details.append(el('p',paper.note),dl((paper.passages || []).map(p=>[p.locator,p.text])));
+    card.append(details);
+  }
+  return card;
+}
+function renderPriorReport(report,content) {
+  const matches=report.matches, leads=report.leads || [], retrieved=report.retrieved || [];
+  const featured=new Set([...matches,...leads].map(m=>m.url));
+  const heading=el('p',undefined,'result-count');
+  const cards=el('div',undefined,'paper-hits');
+  const filter=el('input');
+  filter.type='search';filter.placeholder='输入论文标题中的词或 DOI';
+  content.replaceChildren(heading);
+  if(retrieved.length || featured.size){
+    const label=el('label','在本次结果中查找');label.append(filter);content.append(label);
+  }
+  function showPapers(){
+    const term=filter.value.trim().toLowerCase();
+    const includes=p=>[p.title,p.doi,p.url].some(v=>v?.toLowerCase().includes(term));
+    const primary=matches.filter(includes), secondary=leads.filter(includes);
+    const more=term?retrieved.filter(p=>!featured.has(p.url) && includes(p)):[];
+    const size=primary.length+secondary.length+more.length;
+    heading.textContent=term?'本次结果中找到 '+size+' 篇':'本次筛过 '+report.screened+' 篇 · 优先核读 '+matches.length+' 篇';
+    cards.replaceChildren();
+    for(const m of primary)cards.append(paperCard(m,'match',report.groups));
+    if(secondary.length)cards.append(el('h4','延伸阅读'));
+    for(const lead of secondary)cards.append(paperCard(lead,'lead'));
+    if(more.length)cards.append(el('h4','其他检索结果'));
+    for(const p of more)cards.append(paperCard(p,'retrieved'));
+    if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
+  }
+  filter.addEventListener('input',showPapers);showPapers();content.append(cards);
+  if(report.warning)content.append(el('p',report.warning,'meta'));
+  if(report.attribution)content.append(el('p',report.attribution,'meta'));
+  if(report.assessment)content.append(dl([['核读结论',report.assessment.relation],['已有工作做到哪里',report.assessment.known],['仍值得追问什么',report.assessment.remaining]]));
+  if(retrieved.length){
     const original=el('details',undefined,'original-order');
-    original.append(el('summary',(report.provider==='PubMed'?'查看 PubMed 各检索式合并顺序（':'查看 Europe PMC 原始排序（')+report.retrieved.length+' 篇）'));
+    original.append(el('summary','全部 '+retrieved.length+' 篇题录'));
     const list=el('ol');
-    for(const paper of report.retrieved){
-      const row=el('li'),link=el('a',paper.title);
-      link.href=paper.url;link.target='_blank';link.rel='noopener noreferrer';
-      const index=report.matches.findIndex(m=>m.url===paper.url);
+    for(const paper of retrieved){
+      const row=el('li');row.append(paperLink(paper.title,paper.url));
       const fit=report.screening?.find(p=>p.url===paper.url);
-      row.append(link,el('div',(index<0?'未列入前三':'第 '+(index+1)+' 条线索')+' · '+paper.coverage+(fit?' · '+fit.note:''),'meta'));list.append(row);
+      row.append(el('div',[paper.coverage,fit?.note].filter(Boolean).join(' · '),'meta'));list.append(row);
     }
     original.append(list);content.append(original);
   }
-  if(report.search_url && !report.matches.length && report.query){
-    const link=el('a','用本次公开检索词到 Crossref 补查');
-    link.href='https://search.crossref.org/?q='+encodeURIComponent(report.query);
-    link.target='_blank';link.rel='noopener noreferrer';content.append(link);
-  }
+  const log=el('details');
+  log.append(el('summary','查看检索式与完整记录'));
+  if(report.provider==='PubMed')log.append(el('p','PubMed 先按检索式找论文。工作台再按题名和摘要中的词、数据库排名，以及开放原文中的测量线索排列结果。','meta'));
+  log.append(dl(PriorArt.rows(report)));content.append(log);
+  if(report.search_url && !matches.length && report.query)
+    content.append(paperLink('用本次公开检索词到 Crossref 补查','https://search.crossref.org/?q='+encodeURIComponent(report.query)));
 }
 function priorDetails(card) {
   const section=el('details',undefined,'prior-panel');
