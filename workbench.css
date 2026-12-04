@@ -137,6 +137,13 @@ label.check-label input[type=checkbox] { width: auto; display: inline-block; }
 .paper-links a { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); font-size: 13px; }
 .paper-hit p { margin: 8px 0 0; }
 .paper-hit summary { width: fit-content; }
+.reading-panel { margin: 12px 0; }
+.reading-top { padding-left: 2.1em; }
+.reading-top > li { margin: 0 0 16px; padding: 10px 12px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.reading-top > li > a { font-weight: 600; }
+.reading-top blockquote { margin: 6px 0 12px; padding-left: 12px; border-left: 2px solid var(--line); font-size: .9em; }
+.reading-progress { font-weight: 600; }
+.reading-excerpts { margin-bottom: 8px; }
 @media (hover: hover) {
   button:hover:not(:disabled), .files:hover { border-color: var(--accent); }
   button.primary:hover:not(:disabled) { background: #ffcca0; }

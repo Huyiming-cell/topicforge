@@ -141,13 +141,14 @@ function paperCard(paper,kind,groups) {
   }
   return card;
 }
-function renderPriorReport(report,content) {
+function renderPriorReport(report,content,automatic=false) {
   const matches=report.matches, leads=report.leads || [], retrieved=report.retrieved || [];
   const featured=new Set([...matches,...leads].map(m=>m.url));
   const heading=el('p',undefined,'result-count');
   const cards=el('div',undefined,'paper-hits');
   const filter=el('input');
   filter.type='search';filter.placeholder='输入论文标题中的词或 DOI';
+  content.querySelector('.reading-panel')?.stopWriting();
   content.replaceChildren(heading);
   if(retrieved.length || featured.size){
     const label=el('label','在本次结果中查找');label.append(filter);content.append(label);
@@ -168,7 +169,7 @@ function renderPriorReport(report,content) {
     if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
   }
   filter.addEventListener('input',showPapers);showPapers();content.append(cards);
-  if(retrieved.length)content.insertBefore(readingPanel(report),cards);
+  if(retrieved.length)content.insertBefore(readingPanel(report,{automatic}),cards);
   if(report.warning)content.append(el('p',report.warning,'meta'));
   if(report.attribution)content.append(el('p',report.attribution,'meta'));
   if(report.assessment)content.append(dl([['核读结论',report.assessment.relation],['已有工作做到哪里',report.assessment.known],['仍值得追问什么',report.assessment.remaining]]));
@@ -194,13 +195,13 @@ function priorDetails(card) {
   const section=el('details',undefined,'prior-panel');
   const label=el('summary','课题查重 · '+(card.prior_art.assessment?card.prior_art.assessment.relation:card.prior_art.status));
   const content=el('div');
-  function refresh() {
+  function refresh(automatic=false) {
     const report=card.prior_art;
-    renderPriorReport(report,content);
+    renderPriorReport(report,content,automatic);
     label.textContent='课题查重 · '+(report.assessment?.relation || report.status);
   }
   function update(report) {
-    card.prior_art=report;refresh();
+    card.prior_art=report;refresh(true);
     if(selected?.id===card.id) choose(card.id,false,selectedView);
   }
   const field=el('input');field.maxLength=400;field.value=card.prior_art.query || '';
@@ -216,13 +217,14 @@ function priorDetails(card) {
     const entries=Object.entries(groupFields).map(([k,f])=>[k,f.value.split('|').map(v=>v.trim()).filter(Boolean)]);
     return entries.some(([,v])=>v.length)?Object.fromEntries(entries):null;
   }
-  const hint=el('p','检索公开题录，并尝试定位原文的测量指标与图表。','meta');
+  const hint=el('p','查找相近论文后自动写前十篇导读。导读服务只使用检索词及公开论文片段。','meta');
   const state=el('p',undefined,'meta');state.setAttribute('role','status');
   const search=button('查找相近论文',async()=>{
     const query=field.value.trim(), token=revision;
     search.disabled=true;state.textContent='正在检索摘要及可读取的开放正文…';
     try {
       const groups=groupValues();
+      content.querySelector('.reading-panel')?.stopWriting();
       const report=await findPriorArt({...card,groups},query);
       if(token!==revision)return;
       if(query!==field.value.trim() || JSON.stringify(groups)!==JSON.stringify(groupValues())){state.textContent='筛选条件已改变，请重新查找。';return;}
@@ -377,6 +379,17 @@ function renderRun(){
   output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }
 let questionRevision=0;
+if(location.protocol==='file:'){
+  const hint=el('p','静态文件可查论文、看原文摘读。需要自动中文导读时，','meta');
+  hint.append(paperLink('打开已启动的本机工作台','http://127.0.0.1:4317/#literature'),'。');
+  $('questionSearch').before(hint);
+}
+function openLiterature(){
+  $('literature').open=true;
+  $('publicQuestion').focus({preventScroll:true});
+}
+document.querySelector('a[href="#literature"]').addEventListener('click',openLiterature);
+if(location.hash==='#literature')openLiterature();
 $('readingSearchFile').onchange=async event=>{
   const field=event.target,file=field.files[0],box=$('questionResults');
   if(!file)return;
@@ -384,7 +397,9 @@ $('readingSearchFile').onchange=async event=>{
   try{
     const snapshot=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
     if(token!==questionRevision)return;
-    const report=restoreReadingReport(snapshot),panel=readingPanel(report,true);panel.open=true;
+    const report=restoreReadingReport(snapshot);
+    box.querySelector('.reading-panel')?.stopWriting();
+    const panel=readingPanel(report,{standalone:true,automatic:true});
     $('publicQuestion').value=report.query;
     box.replaceChildren(el('p','已打开 '+report.retrieved.length+' 篇检索题录'),panel,
       button('保存本次查重',()=>save('TopicForge-问题查重.json',{...snapshot,prior_art:report})));
@@ -397,13 +412,14 @@ $('questionSearch').addEventListener('submit',async event=>{
   const submit=event.currentTarget.querySelector('button');
   if(!query)return;
   const token=++questionRevision;
+  box.querySelector('.reading-panel')?.stopWriting();
   submit.disabled=true;box.textContent='正在查找论文与开放原文…';
   try {
     const topic={title:query,question:query};
     const report=await findPriorArt(topic,query,{questionOnly:true});
     if(token!==questionRevision)return;
     if(query!==field.value.trim()){box.textContent='问题已修改，请重新查找。';return;}
-    renderPriorReport(report,box);
+    renderPriorReport(report,box,true);
     box.append(button('保存本次查重',()=>save('TopicForge-问题查重.json',{topic,prior_art:report})));
   } catch(error){if(token===questionRevision)box.textContent='检索未完成。'+error.message;}
   finally{submit.disabled=false;}

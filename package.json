@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "node serve.js",
     "build": "node build.js",
     "test": "node --test"
   }

@@ -29,7 +29,10 @@ async function questionSearch(browser) {
     const box=page.locator('#questionResults');
     await box.getByRole('button',{name:'保存本次查重'}).waitFor();
     assert.equal(await box.locator('.paper-hit').count(),1);
-    assert.equal(await box.getByRole('link',{name:'Sensor noise',exact:true}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/42/');
+    assert.equal(await box.locator('.paper-hit').getByRole('link',{name:'Sensor noise',exact:true}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/42/');
+    await box.getByText(/当前打开的是静态文件/).waitFor();
+    assert.equal(await box.locator('.reading-top > li').count(),2);
+    assert(await box.locator('.reading-excerpts blockquote').first().isVisible());
     assert(!(await box.innerText()).includes('PubMed 检索式'));
     assert(await box.getByRole('link',{name:'查看图 2',exact:true}).isVisible());
     const filter=box.getByLabel('在本次结果中查找');
@@ -60,11 +63,94 @@ async function questionSearch(browser) {
     await panel.locator('input[type=file]').setInputFiles(uploadJSON(packet));
     await panel.getByText(packet.papers[0].brief.summary,{exact:true}).waitFor();
     assert.equal(await panel.getByText(/据摘要 · Abstract/).count(),1);
+    await panel.getByText('导入或导出独立评阅',{exact:true}).click();
     const [writing]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'导出前十篇写作清单'}).click()]);
     const task=JSON.parse(fs.readFileSync(await writing.path(),'utf8'));assert.equal(task.papers.length,2);
     task.papers[0].brief.summary='已更新的摘要导读';
     await panel.locator('input[type=file]').setInputFiles(uploadJSON(task));
     await panel.getByText('已更新的摘要导读',{exact:true}).waitFor();
+  } finally {await page.close();}
+}
+
+async function automaticReading(browser) {
+  const page=await browser.newPage({acceptDownloads:true});
+  const origin='http://127.0.0.1:4317',ids=Array.from({length:12},(_,i)=>String(1001+i)),calls=[];
+  const url=id=>'https://pubmed.ncbi.nlm.nih.gov/'+id+'/';
+  const retryURL=url(ids[11]);
+  let failOnce=true, rankCalls=0, holdPending;
+  try {
+    await page.route(origin+'/**',async route=>{
+      const request=route.request(), endpoint=new URL(request.url()).pathname;
+      if(endpoint==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(path.resolve(__dirname,'../index.html'))});
+      if(endpoint==='/api/status')return route.fulfill({json:{ready:true}});
+      if(endpoint==='/api/rank'){
+        rankCalls++;
+        const {query,papers}=request.postDataJSON();
+        assert.equal(papers.length,12);
+        return route.fulfill({json:{version:1,query,papers:papers.map(p=>({
+          url:p.url,relevance:p.url===retryURL?5:3,reading_value:3,reason:'提供对应的传感器噪声实测。'}))}});
+      }
+      if(endpoint!=='/api/brief')return route.fulfill({status:404});
+      const {packet}=request.postDataJSON();calls.push(packet.url);
+      if(holdPending)await holdPending;
+      if(packet.url===retryURL && failOnce){
+        failOnce=false;return route.fulfill({status:503,json:{error:'模型暂时繁忙'}});
+      }
+      const source=packet.sources[0], answer={url:packet.url};
+      for(const [field,text] of Object.entries({summary:'作者比较了两种温度下的传感器噪声。',
+        contribution:'研究提供了跨温度比较的实际读数。',limitation:'仅凭该样本无法判断其他仪器的变化。'})){
+        answer[field]={text,id:source.id,quote:source.text.slice(0,75)};
+      }
+      return route.fulfill({json:{brief:require('../auto-briefs.js').validate(packet,answer)}});
+    });
+    await page.route('https://eutils.ncbi.nlm.nih.gov/**',route=>{
+      const u=new URL(route.request().url());
+      if(u.pathname.endsWith('esearch.fcgi'))return route.fulfill({json:{esearchresult:{count:'12',idlist:ids}}});
+      const body=ids.map(id=>'<PubmedArticle><MedlineCitation><PMID>'+id+'</PMID><Article><ArticleTitle>Sensor '+id+
+        '</ArticleTitle><Abstract><AbstractText>We measured sensor noise at two temperatures and observed differences between temperatures.</AbstractText>'+
+        '</Abstract></Article></MedlineCitation></PubmedArticle>').join('');
+      return route.fulfill({contentType:'application/xml',body:'<PubmedArticleSet>'+body+'</PubmedArticleSet>'});
+    });
+    await page.goto(origin+'/#literature');
+    await page.getByLabel('可公开的英文研究问题').fill('Does temperature change sensor noise?');
+    await page.getByRole('button',{name:'查这个问题'}).click();
+    const box=page.locator('#questionResults'), rows=box.locator('.reading-top > li');
+    await box.getByText('已完成 9 / 10 篇导读 · 1 篇可重试',{exact:true}).waitFor();
+    assert.equal(await rows.count(),10);
+    assert.equal(await rows.first().locator(':scope > a').getAttribute('href'),retryURL);
+    assert.equal(calls.length,10);assert.equal(new Set(calls).size,10);
+    assert(!(calls.includes(url(ids[9])) || calls.includes(url(ids[10]))));
+    await rows.first().getByRole('button',{name:'重试本篇'}).click();
+    await box.getByText('已完成 10 / 10 篇导读',{exact:true}).waitFor();
+    assert.equal(calls.filter(u=>u===retryURL).length,2);
+    const [file]=await Promise.all([page.waitForEvent('download'),box.getByRole('button',{name:'保存本次查重'}).click()]);
+    const snapshot=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
+    const queue=snapshot.prior_art.reading_queue;
+    assert.equal(snapshot.prior_art.reading_order,'scholar_model');
+    assert(queue.every(row=>row.brief.supports.length===3));assert.equal(queue[0].url,retryURL);
+    delete queue[4].brief;
+    const priorCalls=calls.length;
+    await page.locator('#readingSearchFile').setInputFiles({name:'partial.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
+    await box.getByText('已打开 12 篇检索题录',{exact:true}).waitFor();
+    await box.getByText('已完成 10 / 10 篇导读',{exact:true}).waitFor();
+    assert.equal(await rows.first().locator(':scope > a').getAttribute('href'),retryURL);
+    assert.deepEqual(calls.slice(priorCalls),[queue[4].url]);assert.equal(rankCalls,1);
+    // Replacing a ranking while requests are running must stop the old queue.
+    let release;
+    holdPending=new Promise(resolve=>{release=resolve;});
+    try{
+      await page.locator('#readingSearchFile').setInputFiles({name:'pending.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
+      await box.getByText('正在根据本篇材料写中文导读…',{exact:true}).waitFor();
+      const packet=structuredClone(snapshot.prior_art.reading_scores);
+      for(const row of packet.papers)row.reason='人工按重测问题评阅。';
+      await box.locator('.reading-panel input[type=file]').setInputFiles({
+        name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(packet))});
+      await box.getByText(/已导入全批评分/).waitFor();
+    }finally{release();holdPending=null;}
+    const [overridden]=await Promise.all([page.waitForEvent('download'),box.getByRole('button',{name:'保存本次查重'}).click()]);
+    const saved=JSON.parse(fs.readFileSync(await overridden.path(),'utf8')).prior_art;
+    assert.equal(saved.reading_queue[4].brief,undefined);
+    assert(saved.reading_review.papers.every(p=>p.reason==='人工按重测问题评阅。' && !p.brief));
   } finally {await page.close();}
 }
 
@@ -378,6 +464,7 @@ async function reviewedCase(browser){
     assert.deepEqual(errors,[]);
     await reviewedCase(browser);
     await questionSearch(browser);
+    await automaticReading(browser);
     console.log('PASS: offline examples, five-year review registration, search and resume, screening, independent audit, review and draft exports, additional search, mobile layout');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

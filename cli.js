@@ -32,6 +32,24 @@ function saveRun(dir,input,library,run){
   fs.writeFileSync(path.join(dir,'manifest.json'),json({version:core.version,
     status:run.status,engine:run.engine,hashes:Object.fromEntries(Object.entries(files).map(([k,v])=>[k,digest(v)]))}),{flag:'wx'});
 }
+async function searchWithBriefs(topic,query,options){
+  const service=require('./reading-service.js');
+  const config=service.configure(process.env,process.env.TOPICFORGE_USE_CLAUDE_PROFILE==='1');
+  const reader=config && service.createReader(config);
+  const report=await findPriorArt(topic,query,{...options,rankPapers:reader?.rank});
+  if(!reader){
+    console.log('未配置导读模型。保存前十篇可核读材料，可用本机工作台打开并自动生成中文导读。');
+    return report;
+  }
+  async function write(row){
+    if(row.packet.basis==='metadata')return;
+    try{row.brief=await reader.brief(row.packet);}
+    catch(error){row.brief_error='生成或原文核对未完成，可在工作台重试。';console.error(row.url,row.brief_error);}
+  }
+  for(let i=0;i<report.reading_queue.length;i+=2)
+    await Promise.all(report.reading_queue.slice(i,i+2).map(write));
+  return report;
+}
 async function main([cmd,...a]){
   if(!cmd || cmd==='--help'){ console.log(usage+'\nnode cli.js prior-art "公开英文问题?" NEW_REPORT.json\nnode cli.js prior-art TOPIC.json "公开检索词" NEW_REPORT.json'); return; }
   if(cmd.startsWith('review-') && await require('./review-cli.js').command(cmd,a))return;
@@ -40,14 +58,16 @@ async function main([cmd,...a]){
     if(typeof topic.title!=='string'||!topic.title.trim()||typeof topic.question!=='string'||!topic.question.trim())
       throw Error('候选文件需要 title 和 question');
     if(fs.existsSync(dest))throw Error('输出文件已存在');
-    const prior_art=await findPriorArt(topic,query,{questionOnly:a.length===2});
+    const prior_art=await searchWithBriefs(topic,query,{questionOnly:a.length===2});
     fs.writeFileSync(dest,json({topic,prior_art}),{flag:'wx'});
     console.log(prior_art.status,prior_art.screened,'条记录，保存至',dest);return;
   }
   if(cmd==='discover' || (cmd==='run' && a.length===2))throw Error('请先用 review-init、review-fetch 完成近五年检索与筛读，再向 run 提供已复核的调研记录。');
   if(cmd==='lookup' && a.length===2){
     if(fs.existsSync(a[1])) throw Error('输出文件已存在，请更换名称');
-    const result=await lookup(a[0]);
+    const result=await lookup(a[0],30000,24);
+    const topic={title:a[0],question:a[0]};
+    result.prior_art=await searchWithBriefs(topic,a[0],{corpus:result});
     fs.writeFileSync(a[1],json(result),{flag:'wx'});
     console.log(result.articles.length+' 条公开文献，已保存检索式和摘要范围。');return;
   }

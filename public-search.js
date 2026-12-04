@@ -93,7 +93,7 @@ function publicQuestion(query) {
   return /[?？]$/.test(query) || /^(does|do|did|is|are|can|how|what|whether)\s/i.test(query);
 }
 
-async function findPriorArt(card, query, {questionOnly=false}={}) {
+async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}={}) {
   if(typeof query!=='string'||!query.trim()||query.length>400)throw Error('公开问题或检索式长度应为 1–400 字符');
   query=query.trim();
   const checker=typeof module!=='undefined' && module.exports?require('./comparison-screen.js'):ComparisonScreen;
@@ -103,16 +103,32 @@ async function findPriorArt(card, query, {questionOnly=false}={}) {
   const question=questionOnly || publicQuestion(query);
   const portableBoolean=/\b(?:AND|OR|NOT)\b/.test(query) && !/[:\[\]]/.test(query);
   const usePubMed=question || portableBoolean;
-  let corpus;
-  if(usePubMed) {
+  if(!corpus && usePubMed) {
     try {corpus=await pubmed.search(query);}
     catch(error) {
       if(question)throw error;
       corpus=await lookup(query,30000,24);
       corpus.warning='PubMed 检索未完成。'+error.message;
     }
-  } else corpus=await lookup(query,30000,24);
+  } else if(!corpus) corpus=await lookup(query,30000,24);
   const fromPubMed=corpus.provider==='PubMed';
+  const writer=typeof module!=='undefined' && module.exports?require('./auto-briefs.js'):AutoBriefs;
+  if(!rankPapers && typeof location!=='undefined' && /^https?:$/.test(location.protocol)) {
+    rankPapers=async (q,papers)=>{
+      const res=await fetch('/api/rank',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({query:q,papers}),signal:AbortSignal.timeout(240000)});
+      if(!res.ok)throw Error('评分服务未就绪');
+      return res.json();
+    };
+  }
+  let readingScores=null,scoreWarning='';
+  if(rankPapers && corpus.articles.length) {
+    const batch=prior.scoringTemplate({query,retrieved:corpus.articles}).papers.map(({url,title,abstract})=>({url,title,abstract}));
+    try{readingScores=prior.scoredQueue({query,retrieved:corpus.articles},await rankPapers(query,batch));}
+    catch{scoreWarning='本次模型评分未完成，前十按检索词匹配度初排。';}
+  }
+  const readingOrder=readingScores?.papers.slice(0,prior.readingLimit) || prior.readingQueue(corpus.articles,query);
+  const selected=new Set(readingOrder.map(row=>row.url));
 
   async function addBody(article) {
     if(!/^PMC\d+$/.test(article.pmcid || ''))return {...article,full_text_status:article.abstract?'仅摘要':'仅题录'};
@@ -140,7 +156,8 @@ async function findPriorArt(card, query, {questionOnly=false}={}) {
   const articles=corpus.articles.map((a,i)=>({...a,search_rank:fromPubMed?i+1:null,abstract_relevance:relevance[i],
     full_text_status:a.abstract?'已筛摘要，未取正文':'仅题录'}));
   const eligible=articles.flatMap((a,i)=>/^PMC\d+$/.test(a.pmcid || '')?[i]:[])
-    .sort((i,j)=>Number(articles[i].is_review)-Number(articles[j].is_review) ||
+    .sort((i,j)=>Number(selected.has(articles[j].url))-Number(selected.has(articles[i].url)) ||
+      Number(articles[i].is_review)-Number(articles[j].is_review) ||
       (fromPubMed?priority(articles[j])-priority(articles[i]):0)).slice(0,12);
   function priority(a){return 12*a.abstract_relevance+8/Math.sqrt(a.best_route_rank);}
   for(let i=0;i<eligible.length;i+=3){
@@ -152,14 +169,18 @@ async function findPriorArt(card, query, {questionOnly=false}={}) {
   report.search_url=corpus.request;
   report.provider=corpus.provider;
   if(corpus.searches)report.searches=corpus.searches;
-  if(corpus.warning)report.warning=corpus.warning;
+  if(corpus.warning || scoreWarning)report.warning=[corpus.warning,scoreWarning].filter(Boolean).join(' ');
   report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
     abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
     figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
       label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)
     }))}));
-  report.reading_queue=prior.readingQueue(report.retrieved,query).map(p=>({
-    url:p.url,reading_rank:p.reading_rank,reading_score:p.reading_score
+  if(readingScores)report.reading_scores=readingScores;
+  report.reading_order=readingScores?'scholar_model':'term_coverage';
+  const byURL=new Map(articles.map(a=>[a.url,a]));
+  report.reading_queue=readingOrder.map((p,i)=>({
+    url:p.url,reading_rank:i+1,...(readingScores?{relevance:p.relevance,reading_value:p.reading_value,reason:p.reason}:{reading_score:p.reading_score}),
+    packet:writer.makePacket(byURL.get(p.url),query)
   }));
   return report;
 }
