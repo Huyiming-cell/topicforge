@@ -49,6 +49,22 @@ async function questionSearch(browser) {
     const report=JSON.parse(fs.readFileSync(await file.path(),'utf8')).prior_art;
     assert.equal(report.screened,2);
     assert.equal(report.matches[0].locations.readouts[0].label,'Fig. 2b');
+    assert.equal(report.reading_queue.length,2);
+    const uploadJSON=data=>({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+    await page.locator('#readingSearchFile').setInputFiles(uploadJSON({prior_art:report}));
+    const panel=box.locator('.reading-panel');
+    await panel.getByText(/检索初排依据/).waitFor();
+    const packet=require('../prior-art.js').scoringTemplate(report);
+    packet.papers.forEach(p=>Object.assign(p,{relevance:4,reading_value:3,reason:'按研究对象与终点核对。'}));
+    packet.papers[0].brief={basis:'abstract',summary:'根据摘要，温度与传感器噪声有关。',contribution:'提供了实测读数。',limitation:'具体方向仍待核实。',locator:'Abstract'};
+    await panel.locator('input[type=file]').setInputFiles(uploadJSON(packet));
+    await panel.getByText(packet.papers[0].brief.summary,{exact:true}).waitFor();
+    assert.equal(await panel.getByText(/据摘要 · Abstract/).count(),1);
+    const [writing]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'导出前十篇写作清单'}).click()]);
+    const task=JSON.parse(fs.readFileSync(await writing.path(),'utf8'));assert.equal(task.papers.length,2);
+    task.papers[0].brief.summary='已更新的摘要导读';
+    await panel.locator('input[type=file]').setInputFiles(uploadJSON(task));
+    await panel.getByText('已更新的摘要导读',{exact:true}).waitFor();
   } finally {await page.close();}
 }
 

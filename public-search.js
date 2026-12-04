@@ -153,7 +153,14 @@ async function findPriorArt(card, query, {questionOnly=false}={}) {
   report.provider=corpus.provider;
   if(corpus.searches)report.searches=corpus.searches;
   if(corpus.warning)report.warning=corpus.warning;
-  report.retrieved=articles.map((a,i)=>({title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,coverage:a.full_text_status,rank:i+1}));
+  report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
+    abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
+    figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
+      label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)
+    }))}));
+  report.reading_queue=prior.readingQueue(report.retrieved,query).map(p=>({
+    url:p.url,reading_rank:p.reading_rank,reading_score:p.reading_score
+  }));
   return report;
 }
 if(typeof module!=='undefined' && module.exports)module.exports={lookup,bodyPassages,displayItems,findPriorArt};

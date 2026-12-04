@@ -8,5 +8,6 @@ const assets={CORE:['comparison-screen.js','prior-art.js','core.js','review-sear
   CLASSIFICATION:pack(JSON.parse(read('data/synthetic-classification-review.json'))),
   CASES:pack(['air','steps'].map(n=>JSON.parse(read('examples/'+n+'.json'))))};
 assets.STYLE=read('workbench.css');
+assets.UI=read('reading-ui.js')+'\n'+assets.UI;
 html=html.replace(/\/\*(CORE|UI|LIB|CASES|FIELD|CLASSIFICATION|STYLE)\*\//g,(_,k)=>assets[k]);
 fs.writeFileSync(path.join(__dirname,'index.html'),html);

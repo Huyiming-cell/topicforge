@@ -42,6 +42,90 @@ const PriorArt = (() => {
     const total=weights.reduce((a,b)=>a+b,0);
     return documents.map(d=>total?weights.reduce((sum,w,i)=>sum+(d.has(terms[i])?w:0),0)/total:0);
   }
+  // Keep the first database record for a paper. Top-ten selection always uses
+  // the full deduplicated batch, before filtering or checking archive access.
+  function uniquePapers(sources) {
+    const seen=new Set();
+    return sources.filter(paper=>{
+      const keys=[paper.url && 'url:'+paper.url, paper.id && 'id:'+paper.id,
+        paper.doi && 'doi:'+paper.doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//,'')].filter(Boolean);
+      const duplicate=keys.some(key=>seen.has(key));
+      keys.forEach(key=>seen.add(key));
+      return keys.length && !duplicate;
+    });
+  }
+  const readingLimit=10;
+  function readingQueue(sources,query) {
+    const papers=uniquePapers(sources);
+    const scores=abstractRelevance(papers,query);
+    const routeRank=p=>Number.isSafeInteger(p.best_route_rank) && p.best_route_rank>0?p.best_route_rank:Infinity;
+    return papers.map((paper,i)=>({...paper,reading_score:scores[i]}))
+      .sort((a,b)=>b.reading_score-a.reading_score || routeRank(a)-routeRank(b))
+      .slice(0,readingLimit).map((paper,i)=>({...paper,reading_rank:i+1}));
+  }
+  const reviewGuide={
+    relevance:'0 无关，1 只共享领域，2 共享对象或结局，3 涵盖一段关键关系，4 直接研究主要关系但比较或终点有差异，5 直接检验本问题的研究对象、比较与终点。',
+    reading_value:'0 无法给出阅读理由，1 仅背景，2 有间接线索，3 有可迁移的方法或比较，4 能帮助改变设计或解释，5 是判断本题所必读的直接先例或关键反例。',
+    order:'先逐条阅读题名和可用摘要并打分，说明依据和缺失。按相关性、阅读价值降序，双同分保留原检索顺序。仅为固定前十写梗概。'
+  };
+  function scoringTemplate(report) {
+    return {version:1,query:report.query,guide:reviewGuide,papers:uniquePapers(report.retrieved).map(p=>({
+      url:p.url,title:p.title,abstract:p.abstract || '',doi:p.doi || null,
+      coverage:p.coverage || '',relevance:null,reading_value:null,reason:''
+    }))};
+  }
+  const nonempty=value=>typeof value==='string' && !!value.trim();
+  function scoredQueue(report,packet) {
+    const batch=uniquePapers(report.retrieved);
+    if(packet?.version!==1 || !nonempty(report.query) || packet.query!==report.query ||
+       !Array.isArray(packet.papers) || packet.papers.length!==batch.length)
+      throw Error('评分文件须对应本次问题和全部去重论文。');
+    const byURL=new Map(packet.papers.map(row=>[row?.url,row]));
+    const validScore=v=>Number.isInteger(v) && v>=0 && v<=5;
+    const ranked=batch.map(p=>{
+      const row=byURL.get(p.url);
+      if(!row || !validScore(row.relevance) || !validScore(row.reading_value) || !nonempty(row.reason))
+        throw Error('请为每篇论文的唯一原始 URL 填写两项 0–5 整数评分和理由。');
+      return {url:p.url,relevance:row.relevance,reading_value:row.reading_value,reason:row.reason.trim(),brief:row.brief};
+    }).sort((a,b)=>b.relevance-a.relevance || b.reading_value-a.reading_value);
+    for(const [i,row] of ranked.entries()){
+      if(row.brief==null){delete row.brief;continue;}
+      if(i>=readingLimit)throw Error('仅前十篇可以填写梗概，请清空其余论文的 brief。');
+      const b=row.brief;
+      if(!['full_text','abstract'].includes(b.basis) ||
+        !['summary','contribution','limitation','locator'].every(key=>nonempty(b[key])) ||
+        (b.source_url!==undefined && !validHTTPS(b.source_url)))
+        throw Error('梗概须标明正文或摘要、主要结果、贡献、局限和原文位置，来源链接须为 HTTPS。');
+      row.brief={basis:b.basis,summary:b.summary,contribution:b.contribution,limitation:b.limitation,
+        locator:b.locator,...(b.source_url?{source_url:b.source_url}:{})};
+    }
+    return {version:1,query:report.query,papers:ranked,...(nonempty(packet.audit)?{audit:packet.audit.trim()}:{})};
+  }
+  function validHTTPS(value){
+    try{return typeof value==='string' && new URL(value).protocol==='https:';}catch{return false;}
+  }
+  function briefTemplate(report){
+    if(!report.reading_review)throw Error('请先导入本批论文的完整评分。');
+    const top=scoredQueue(report,report.reading_review).papers.slice(0,readingLimit);
+    const papers=new Map(report.retrieved.map(p=>[p.url,p]));
+    return {version:1,kind:'top-ten-briefs',query:report.query,
+      guide:'逐篇打开论文。只取得摘要时 basis 填 abstract，已核对正文填 full_text。用中文解释主要问题、实际观测、相对贡献和局限，标出来源、图表或结果位置。仅有题录时 brief 保持 null。完成后将此清单直接导回工作台。',
+      fields:{basis:'abstract 或 full_text',summary:'梗概',contribution:'具体贡献',limitation:'证据边界',locator:'原文位置',source_url:'HTTPS 原文链接'},
+      papers:top.map(row=>{
+        const p=papers.get(row.url);
+        return {...row,title:p.title,abstract:p.abstract || '',coverage:p.coverage || '',figures:p.figures || [],brief:row.brief || null};
+      })};
+  }
+  function applyBriefs(report,packet){
+    const current=briefTemplate(report);
+    if(packet?.version!==1 || packet.kind!==current.kind || packet.query!==report.query ||
+       !Array.isArray(packet.papers) || current.papers.length!==packet.papers.length ||
+       current.papers.some((p,i)=>p.url!==packet.papers[i]?.url || !Object.hasOwn(packet.papers[i],'brief')))
+      throw Error('导读清单须与当前评分产生的前十名逐篇、逐位相符。');
+    const briefs=new Map(packet.papers.map(p=>[p.url,p.brief]));
+    const papers=report.reading_review.papers.map(row=>briefs.has(row.url)?{...row,brief:briefs.get(row.url)}:row);
+    return scoredQueue(report,{...report.reading_review,papers});
+  }
   function sentences(text) {
     return String(text || '').split(/(?<=[.!?])\s+|(?<=[。！？])/u).map(s=>s.trim()).filter(Boolean);
   }
@@ -246,6 +330,6 @@ const PriorArt = (() => {
     }
     return lines;
   }
-  return {rank,rows,matchRows,abstractRelevance};
+  return {rank,rows,matchRows,abstractRelevance,readingQueue,scoringTemplate,scoredQueue,briefTemplate,applyBriefs,readingLimit,validHTTPS};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;

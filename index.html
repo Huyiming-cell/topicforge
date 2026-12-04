@@ -234,6 +234,13 @@ label.check-label input[type=checkbox] { width: auto; display: inline-block; }
             <label for="title">案例名称</label><input required id="title">
             <label for="context">研究对象或情境</label><input required id="context">
             <label for="outcome">希望观察什么</label><input required id="outcome">
+            <label for="outcomeAccess">主要观察量所需数据 <small>选填</small></label>
+            <select id="outcomeAccess">
+              <option value="" selected>请选择</option>
+              <option value="available">已有数据或已确认可以取得</option>
+              <option value="unconfirmed">待确认，可以学习或尝试获取</option>
+              <option value="unavailable">无法取得，也无法补采</option>
+            </select>
             <label for="seed">已有想法 <small>选填</small></label><textarea id="seed" rows="2"></textarea>
             <label for="keywords">主题词 <small>每行一个，或用逗号分隔</small></label><textarea required id="keywords" rows="2"></textarea>
             <label for="capabilities">已具备的条件 <small>每行一项</small></label><textarea id="capabilities" rows="2"></textarea>
@@ -250,6 +257,7 @@ label.check-label input[type=checkbox] { width: auto; display: inline-block; }
             <p class="meta">按问题查找 PubMed 论文，并从可读取的原文定位图表。检索只发送此栏的公开词项。</p>
             <button class="primary" type="submit">查这个问题</button>
           </form>
+            <label class="files">打开已保存的检索（JSON）<input id="readingSearchFile" type="file" accept=".json,application/json"></label>
           <div id="questionResults" aria-live="polite"></div>
         </details>
         <div id="reviewArea" class="panel-body" hidden></div>
@@ -443,6 +451,90 @@ const PriorArt = (() => {
     const weights=terms.map(t=>Math.log((1+sources.length)/(1+documents.filter(d=>d.has(t)).length))+1);
     const total=weights.reduce((a,b)=>a+b,0);
     return documents.map(d=>total?weights.reduce((sum,w,i)=>sum+(d.has(terms[i])?w:0),0)/total:0);
+  }
+  // Keep the first database record for a paper. Top-ten selection always uses
+  // the full deduplicated batch, before filtering or checking archive access.
+  function uniquePapers(sources) {
+    const seen=new Set();
+    return sources.filter(paper=>{
+      const keys=[paper.url && 'url:'+paper.url, paper.id && 'id:'+paper.id,
+        paper.doi && 'doi:'+paper.doi.trim().toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//,'')].filter(Boolean);
+      const duplicate=keys.some(key=>seen.has(key));
+      keys.forEach(key=>seen.add(key));
+      return keys.length && !duplicate;
+    });
+  }
+  const readingLimit=10;
+  function readingQueue(sources,query) {
+    const papers=uniquePapers(sources);
+    const scores=abstractRelevance(papers,query);
+    const routeRank=p=>Number.isSafeInteger(p.best_route_rank) && p.best_route_rank>0?p.best_route_rank:Infinity;
+    return papers.map((paper,i)=>({...paper,reading_score:scores[i]}))
+      .sort((a,b)=>b.reading_score-a.reading_score || routeRank(a)-routeRank(b))
+      .slice(0,readingLimit).map((paper,i)=>({...paper,reading_rank:i+1}));
+  }
+  const reviewGuide={
+    relevance:'0 无关，1 只共享领域，2 共享对象或结局，3 涵盖一段关键关系，4 直接研究主要关系但比较或终点有差异，5 直接检验本问题的研究对象、比较与终点。',
+    reading_value:'0 无法给出阅读理由，1 仅背景，2 有间接线索，3 有可迁移的方法或比较，4 能帮助改变设计或解释，5 是判断本题所必读的直接先例或关键反例。',
+    order:'先逐条阅读题名和可用摘要并打分，说明依据和缺失。按相关性、阅读价值降序，双同分保留原检索顺序。仅为固定前十写梗概。'
+  };
+  function scoringTemplate(report) {
+    return {version:1,query:report.query,guide:reviewGuide,papers:uniquePapers(report.retrieved).map(p=>({
+      url:p.url,title:p.title,abstract:p.abstract || '',doi:p.doi || null,
+      coverage:p.coverage || '',relevance:null,reading_value:null,reason:''
+    }))};
+  }
+  const nonempty=value=>typeof value==='string' && !!value.trim();
+  function scoredQueue(report,packet) {
+    const batch=uniquePapers(report.retrieved);
+    if(packet?.version!==1 || !nonempty(report.query) || packet.query!==report.query ||
+       !Array.isArray(packet.papers) || packet.papers.length!==batch.length)
+      throw Error('评分文件须对应本次问题和全部去重论文。');
+    const byURL=new Map(packet.papers.map(row=>[row?.url,row]));
+    const validScore=v=>Number.isInteger(v) && v>=0 && v<=5;
+    const ranked=batch.map(p=>{
+      const row=byURL.get(p.url);
+      if(!row || !validScore(row.relevance) || !validScore(row.reading_value) || !nonempty(row.reason))
+        throw Error('请为每篇论文的唯一原始 URL 填写两项 0–5 整数评分和理由。');
+      return {url:p.url,relevance:row.relevance,reading_value:row.reading_value,reason:row.reason.trim(),brief:row.brief};
+    }).sort((a,b)=>b.relevance-a.relevance || b.reading_value-a.reading_value);
+    for(const [i,row] of ranked.entries()){
+      if(row.brief==null){delete row.brief;continue;}
+      if(i>=readingLimit)throw Error('仅前十篇可以填写梗概，请清空其余论文的 brief。');
+      const b=row.brief;
+      if(!['full_text','abstract'].includes(b.basis) ||
+        !['summary','contribution','limitation','locator'].every(key=>nonempty(b[key])) ||
+        (b.source_url!==undefined && !validHTTPS(b.source_url)))
+        throw Error('梗概须标明正文或摘要、主要结果、贡献、局限和原文位置，来源链接须为 HTTPS。');
+      row.brief={basis:b.basis,summary:b.summary,contribution:b.contribution,limitation:b.limitation,
+        locator:b.locator,...(b.source_url?{source_url:b.source_url}:{})};
+    }
+    return {version:1,query:report.query,papers:ranked,...(nonempty(packet.audit)?{audit:packet.audit.trim()}:{})};
+  }
+  function validHTTPS(value){
+    try{return typeof value==='string' && new URL(value).protocol==='https:';}catch{return false;}
+  }
+  function briefTemplate(report){
+    if(!report.reading_review)throw Error('请先导入本批论文的完整评分。');
+    const top=scoredQueue(report,report.reading_review).papers.slice(0,readingLimit);
+    const papers=new Map(report.retrieved.map(p=>[p.url,p]));
+    return {version:1,kind:'top-ten-briefs',query:report.query,
+      guide:'逐篇打开论文。只取得摘要时 basis 填 abstract，已核对正文填 full_text。用中文解释主要问题、实际观测、相对贡献和局限，标出来源、图表或结果位置。仅有题录时 brief 保持 null。完成后将此清单直接导回工作台。',
+      fields:{basis:'abstract 或 full_text',summary:'梗概',contribution:'具体贡献',limitation:'证据边界',locator:'原文位置',source_url:'HTTPS 原文链接'},
+      papers:top.map(row=>{
+        const p=papers.get(row.url);
+        return {...row,title:p.title,abstract:p.abstract || '',coverage:p.coverage || '',figures:p.figures || [],brief:row.brief || null};
+      })};
+  }
+  function applyBriefs(report,packet){
+    const current=briefTemplate(report);
+    if(packet?.version!==1 || packet.kind!==current.kind || packet.query!==report.query ||
+       !Array.isArray(packet.papers) || current.papers.length!==packet.papers.length ||
+       current.papers.some((p,i)=>p.url!==packet.papers[i]?.url || !Object.hasOwn(packet.papers[i],'brief')))
+      throw Error('导读清单须与当前评分产生的前十名逐篇、逐位相符。');
+    const briefs=new Map(packet.papers.map(p=>[p.url,p.brief]));
+    const papers=report.reading_review.papers.map(row=>briefs.has(row.url)?{...row,brief:briefs.get(row.url)}:row);
+    return scoredQueue(report,{...report.reading_review,papers});
   }
   function sentences(text) {
     return String(text || '').split(/(?<=[.!?])\s+|(?<=[。！？])/u).map(s=>s.trim()).filter(Boolean);
@@ -648,7 +740,7 @@ const PriorArt = (() => {
     }
     return lines;
   }
-  return {rank,rows,matchRows,abstractRelevance};
+  return {rank,rows,matchRows,abstractRelevance,readingQueue,scoringTemplate,scoredQueue,briefTemplate,applyBriefs,readingLimit,validHTTPS};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;
 
@@ -676,10 +768,13 @@ const TopicForge = (() => {
   }
   function readCase(x) {
     if (!x || typeof x !== 'object') throw Error('案例需要 JSON 对象');
+    const access=x.outcomeAccess;
+    if (access != null && access !== '' && !['available','unconfirmed','unavailable'].includes(access))
+      throw Error('主要观察量的数据状态无效');
     return {title:str(x.title,'课题背景'), seed:str(x.seed,'想法',true),
       context:str(x.context,'研究对象或情境'), outcome:str(x.outcome,'主要观察量'),
       keywords:list(x.keywords,'主题词',true), capabilities:list(x.capabilities,'可用条件'),
-      constraints:list(x.constraints,'约束')};
+      constraints:list(x.constraints,'约束'), ...(access ? {outcomeAccess:access} : {})};
   }
   function readLibrary(a) {
     if (!Array.isArray(a) || a.length > 2000) throw Error('资料库需要 JSON 数组，最多 2000 条');
@@ -1392,13 +1487,70 @@ const ReviewWorkflow = (() => {
   const core = node ? require('./core.js') : TopicForge;
   const review = node ? require('./review.js') : EvidenceReview;
 
+  // Preserve old case signatures. Use explicit availability when supplied.
+  // For free text, require a direct denial of the outcome or one of its named inputs.
+  function outcomeBlock(input) {
+    const outcome=input.outcome;
+    if (input.outcomeAccess === 'unavailable') return '已登记无法取得且无法补采主要观察量所需的数据';
+    if (input.outcomeAccess) return '';
+    const compact = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    const metric=compact(outcome);
+    const basis=metric.match(/(?:按|依据|根据|通过|利用)(.{2,40}?)(?:计算|估算|估计|推算)/)?.[1];
+    const numeratorOrDenominator=metric.match(/(?:以|按)(.{2,25}?)为(?:分子|分母)/)?.[1];
+    const inputs=[metric,basis,numeratorOrDenominator].filter(Boolean);
+    // E.g. a measured concentration used in a decay estimate.
+    const analyte=basis?.match(/^([a-z][a-z0-9.-]*)浓度/)?.[1];
+    const constraints=input.constraints || [];
+    const clauses=constraints.flatMap(line=>compact(line).split(/[，,。；;！!\n]/));
+    // Mixed evidence should remain open. In particular, a missing instrument or budget
+    // may coexist with access to historical measurements or a collaborating group.
+    const recovery=/(?<![不未没无])(?:可以|能够|允许|可|能).{0,8}(?:补采|补测|补录|去学|学习|取得|获得|获取|提供)|(?:已具备|已有|可用|可查).{0,6}(?:历史|既有)(?:数据|记录|资料)/;
+    if (clauses.some(text=>recovery.test(text))) return '';
+    const names=[...inputs,'主要观察量','主要结局','主要指标','主要终点'];
+    const noMoreData=/(?:不能|无法|不允许|禁止).{0,8}(?:补采|补测|补录|重新采集)(.*)$/;
+    const cantCollect=clauses.some(text=>{
+      const suffix=text.match(noMoreData)?.[1];
+      return suffix!==undefined && (/^(?:该|这些|相关)?(?:数据|资料|记录)?$/.test(suffix) || names.includes(suffix));
+    });
+    for (const line of constraints) {
+      if (/(?:可以|能够|允许)(?:去)?(?:学|补采|补测|补录)|但(?:能|可|有)|可(?:另行|改用|从档案)/.test(line)) continue;
+      for (const clause of compact(line).split(/[，,。；;！!\n]/)) {
+        if (/待确认|不清楚|尚不确定|(?:可以|可)(?:通过|使用|改用)|之外|以外|预算|经费/.test(clause)) continue;
+        const named=names.some(name=>clause.includes(name));
+        for (const name of names) {
+          const at=clause.indexOf(name);
+          if (at<0) continue;
+          const before=clause.slice(0,at), after=clause.slice(at+name.length);
+          const directlyDenied=/(?:不能|无法|不允许|禁止).{0,8}(?:测量|测定|测出|观察|计数|记录|记下|获取|获得|采集|测得|测).{0,3}$/.test(before) ||
+              /^(?:数据)?(?:仍|也)?(?:不能测量|无法(?:测量|获取|获得|取得|采集|补采)|不可测|测不了|测不到)/.test(after);
+          // An explicit ban on both recording the event and tallying its denominator
+          // rules out acquiring that input even when the word “补采” was not used.
+          const noObservation=/(?:不能|禁止|不允许)(?:录像|拍摄|观察|观测)(?:或|以及|并且|也不能)(?:记下|记录|计数|统计).{0,3}$/.test(before);
+          if (directlyDenied && (cantCollect || noObservation)) return line;
+        }
+        const missing=/(?:没有|缺少|无)(?!法)/.test(clause) && /数据|记录|次数|浓度/.test(clause);
+        if (cantCollect && missing && (named || (analyte && clause.includes(analyte) && clause.includes('浓度')))) return line;
+      }
+    }
+    return '';
+  }
+
+  function checkOutcome(input) {
+    const reason=outcomeBlock(input);
+    if (reason) throw Error('暂缓构题。主要观察量“'+input.outcome+'”缺少必要数据。依据：“'+reason+'”。可重新登记能用现有资料回答的问题。');
+  }
+
   function reviewed(ledger, input) {
     const state = review.assess(ledger, input);
     if (!state.ready) throw Error('文献调研尚未完成。' + state.issues.slice(0, 5).join('。'));
+    if (ledger.audit.topicDisposition !== 'no_topics') checkOutcome(input);
     return review.corpus(ledger, input);
   }
 
   function bind(run, ledger) {
+    if (run.input.outcomeAccess === 'unconfirmed') {
+      for (const card of run.candidates) card.missing.push('主要观察量“'+run.input.outcome+'”的数据是否能取得');
+    }
     run.review = structuredClone(ledger);
     run.reviewSnapshot = review.snapshot(ledger);
     run.documentStatus = 'discussion_draft';
@@ -1410,6 +1562,7 @@ const ReviewWorkflow = (() => {
     if (!state.ready || !run.reviewSnapshot || run.reviewSnapshot !== ledger.audit?.snapshot ||
         run.reviewSnapshot !== review.snapshot(ledger))
       throw Error('当前案例或证据版本与构题时不一致，请重新完成文献调研。');
+    if (run.candidates?.length) checkOutcome(input);
     return true;
   }
 
@@ -1455,7 +1608,7 @@ const ReviewWorkflow = (() => {
     return bind(run, ledger);
   }
 
-  return {generate, reviewed, bind, recheck, verify};
+  return {generate, reviewed, bind, recheck, verify, outcomeBlock};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ReviewWorkflow;
 
@@ -1653,7 +1806,109 @@ const ProposalWord = (() => {
 if (typeof module === 'object' && module.exports) module.exports = ProposalWord;
 </script>
   <script>const initialLibrary=[{"id":"PM-RH","title":"Development and application of a United States-wide correction for PM2.5 data collected with the PurpleAir sensor","url":"https://doi.org/10.5194/amt-14-4617-2021","tags":["PM2.5","PurpleAir","颗粒物"],"factor":"相对湿度","scope":"美国多地区 PurpleAir 与参比监测的共址比较","finding":"作者报告加入相对湿度后，校正偏差进一步减小，地区间偏差更一致。","needs":["相对湿度","参比"],"level":"原始研究，摘要与结果节选","locator":"Abstract"},{"id":"PM-SMOKE","title":"Field Evaluation of Low-Cost Particulate Matter Sensors for Measuring Wildfire Smoke","url":"https://pmc.ncbi.nlm.nih.gov/articles/PMC7506753/","tags":["PM2.5","颗粒物","烟霾"],"factor":"烟霾暴露情境","scope":"野火烟雾期间传感器和参比仪器共址测量","finding":"作者比较了多种传感器在野火烟雾中的响应，并指出样本的湿度覆盖限制了对高湿度情境的判断。","needs":["烟霾标记","参比"],"level":"原始研究，方法与讨论节选","locator":"Methods / Discussion"},{"id":"STEP-CARRY","title":"How Well iPhones Measure Steps in Free-Living Conditions: Cross-Sectional Validation Study","url":"https://doi.org/10.2196/10418","tags":["计步","步数","iPhone","step count"],"factor":"手机携带习惯","scope":"日常生活中 iPhone 计步与计步器对照","finding":"作者观察到 iPhone 日常步数低估，并按参与者携带手机的习惯比较低估程度。","needs":["佩戴日志","对照计步"],"level":"原始研究，摘要","locator":"Abstract / Results"},{"id":"STEP-TASK","title":"Validity of Consumer Activity Monitors and an Algorithm Using Smartphone Data for Measuring Steps during Different Activity Types","url":"https://doi.org/10.3390/ijerph17249314","tags":["计步","步数","step count","加速度计"],"factor":"步行任务类型","scope":"连续步行、间歇步行及日常活动任务","finding":"研究按活动类型评估设备与手机算法的计步表现，并讨论短步行片段和手臂活动带来的误差。","needs":["任务标注","对照计步"],"level":"原始研究，摘要与讨论节选","locator":"Abstract / Discussion"}];const exampleCases=[{"id":"air","title":"社区低成本颗粒物传感器的跨站点偏差","seed":"已有湿度校正是否能迁移到另一处站点？","context":"社区的独立留出站点","outcome":"相对参比仪器的 PM2.5 测量偏差","keywords":["PM2.5","颗粒物","PurpleAir"],"capabilities":["参比仪器共址记录","相对湿度时间序列","站点编号"],"constraints":["只使用历史记录","部分时段缺参考值"]},{"id":"steps","title":"校园步数记录在日常活动中的可靠性","seed":"","context":"校园日常活动记录","outcome":"手机与对照计步之间的步数差","keywords":["计步","步数","加速度计"],"capabilities":["加速度计记录","任务标注","对照计步","佩戴日志"],"constraints":["仅使用虚构的汇总记录","无连续视频"]}];const classificationExample={"topic":{"title":"Synthetic classification comparison","question":"In this fictional example, how do two evaluation splits affect an illustrative classification metric?","comparison":"Compare random and group-separated evaluation splits using the same fictional dataset.","first_check":"This data is synthetic and demonstrates evidence locations only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional classification records","outcome":"illustrative classification metric","keywords":["synthetic example","classification"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional classification evaluation split","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic classification study used for interface testing","url":"https://example.org/topicforge/classification-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two evaluation splits and records an illustrative classification metric.","basis":"Synthetic fixture for interface testing","context":"No real dataset, model result, or published finding is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"The synthetic experiment compares random and group-separated splits.","locator":"Synthetic Methods"},"result":{"text":"The illustrative metric is included only to demonstrate evidence rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table A","caption":"Illustrative random-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-a"},{"label":"Synthetic Table B","caption":"Illustrative group-split results.","basis":"Synthetic fixture","url":"https://example.org/topicforge/classification-fixture#table-b"}],"review":false}}],"proposed":"Compare random and group-separated evaluation splits using the same fictional dataset."}};const fieldExample={"topic":{"title":"Synthetic field-observation comparison","question":"In this fictional example, do observations from two time windows differ on an illustrative measurement?","comparison":"Compare fictional early and late observation windows using the same measurement definition.","first_check":"This data is synthetic and demonstrates the interface only. Replace it with verified sources before using the workflow for a real topic.","context":"fictional field records","outcome":"illustrative measurement","keywords":["synthetic example","field observation"],"capabilities":["sample records"],"constraints":["interface demonstration"]},"prior_art":{"scope":"Synthetic interface fixture","query":"fictional field observation comparison","fetched_at":null,"screened":1,"status":"Synthetic demonstration data","matches":[{"title":"Synthetic field study used for interface testing","url":"https://example.org/topicforge/field-fixture","doi":null,"locator":"Synthetic Methods","excerpt":"This synthetic example compares two fictional observation windows and records one illustrative outcome.","basis":"Synthetic fixture for interface testing","context":"No experiment, participant, or published result is represented by this record.","full_text_status":"Synthetic fixture only","locations":{"comparison":{"text":"Fictional records were grouped into early and late observation windows.","locator":"Synthetic Methods"},"result":{"text":"An illustrative value appears here only to demonstrate result rendering.","locator":"Synthetic Results"},"displays":[{"label":"Synthetic Table 1","caption":"Illustrative table caption for the interface demo.","basis":"Synthetic fixture","url":"https://example.org/topicforge/field-fixture#table1"}],"review":false}}],"proposed":"Compare fictional early and late observation windows using the same measurement definition."}};</script>
-  <script>const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
+  <script>'use strict';
+
+// This panel scores the complete result set. A title/DOI filter elsewhere
+// on the page changes only what is visible, never this writing queue.
+function readingPanel(report,standalone=false) {
+  const panel=el('details',undefined,'reading-panel');
+  panel.append(el('summary','文献导读 · 前十篇'));
+  const listing=el('div'), actions=el('div',undefined,'actions file-actions');
+  const status=el('p',undefined,'meta');status.setAttribute('role','status');
+  const sources=new Map(report.retrieved.map(p=>[p.url,p]));
+  const writing=button('导出前十篇写作清单',()=>save('TopicForge-前十篇导读.json',PriorArt.briefTemplate(report)));
+  function render(){
+    const reviewed=report.reading_review;
+    writing.hidden=!reviewed;
+    const ordered=reviewed?.papers || report.reading_queue || [];
+    listing.replaceChildren();
+    listing.append(el('p',reviewed?'已导入全批评分。依次按相关性、阅读价值排序，两项同分保留原检索顺序。':
+      ordered.length?'检索初排依据问题中的词在题名与摘要中的覆盖率，较少见的词权重较高。同分时优先数据库排名靠前的论文。':
+      '此检索没有保存初排依据。导入本批完整评分后可查看前十篇。','guide'));
+    if(reviewed?.audit)listing.append(el('p','评分文件自述来源 · '+reviewed.audit,'meta'));
+    const top=el('ol',undefined,'reading-top');
+    for(const row of ordered.slice(0,PriorArt.readingLimit)){
+      const paper=sources.get(row.url);
+      if(!paper)continue;
+      const item=el('li');item.append(paperLink(paper.title,paper.url));
+      if(reviewed)item.append(el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+      const b=row.brief;
+      if(b){
+        item.append(el('p',b.basis==='full_text'?'据正文 · '+b.locator:'据摘要 · '+b.locator,'meta'),
+          el('p',b.summary),dl([['研究贡献',b.contribution],['能说明到哪里',b.limitation]]),
+          paperLink('核对出处',b.source_url || paper.url));
+      }else{
+        item.append(el('p',(paper.coverage || '材料范围待核对')+' · 暂无梗概','meta'));
+      }
+      const figures=(paper.figures || []).filter(f=>f.label && PriorArt.validHTTPS(f.url));
+      if(figures.length){
+        const links=el('details');links.append(el('summary','原文图表（'+figures.length+'）'));
+        const targets=el('div',undefined,'paper-links');
+        for(const f of figures)targets.append(paperLink(f.label,f.url));
+        links.append(targets);item.append(links);
+      }
+      top.append(item);
+    }
+    if(top.children.length)listing.append(top);
+    if(reviewed && ordered.length>PriorArt.readingLimit){
+      const rest=el('details'),list=el('ol');list.start=PriorArt.readingLimit+1;
+      rest.append(el('summary','第 11 名起 · '+(ordered.length-PriorArt.readingLimit)+' 篇题录'));
+      for(const row of ordered.slice(PriorArt.readingLimit)){
+        const p=sources.get(row.url),li=el('li');
+        li.append(paperLink(p.title,p.url),
+          el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+        list.append(li);
+      }
+      rest.append(list);listing.append(rest);
+    }else if(standalone && !reviewed && report.retrieved.length){
+      const all=el('details'),list=el('ol');
+      all.append(el('summary','全部 '+report.retrieved.length+' 篇题录 · 原检索顺序'));
+      for(const paper of report.retrieved){
+        const li=el('li');li.append(paperLink(paper.title,paper.url));list.append(li);
+      }
+      all.append(list);listing.append(all);
+    }
+  }
+  const upload=el('input');upload.type='file';upload.accept='.json,application/json';
+  const label=el('label','导入评分或前十篇导读','files');label.append(upload);
+  actions.append(button('导出待评全部论文',()=>save('TopicForge-待评文献.json',PriorArt.scoringTemplate(report))),label,writing);
+  upload.onchange=async()=>{
+    const file=upload.files[0];if(!file)return;
+    try{
+      const packet=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+      report.reading_review=packet.kind==='top-ten-briefs'?PriorArt.applyBriefs(report,packet):PriorArt.scoredQueue(report,packet);
+      render();status.textContent='已应用本次评分与梗概。保存检索可在下次打开。';
+    }catch(error){status.textContent='导入失败。'+error.message;}
+    finally{upload.value='';}
+  };
+  panel.append(el('p','将待评清单交给学者或 AI 逐条评分，使用同一文件导回。只给前十篇写梗概，题录不足的名额留空。','guide'),
+    actions,status,listing);render();
+  return panel;
+}
+
+// Read only the fields needed by this view. Saved reports can come from
+// outside the workbench, so validate link targets before displaying them.
+function restoreReadingReport(snapshot){
+  const r=snapshot?.prior_art;
+  if(typeof r?.query!=='string' || !r.query.trim() || !Array.isArray(r.retrieved) ||
+    r.retrieved.some(p=>!p || typeof p.title!=='string' || !p.title.trim() || !PriorArt.validHTTPS(p.url)))
+    throw Error('请选择含检索问题、题名和 HTTPS 题录链接的查重 JSON。');
+  const matches=Array.isArray(r.matches)?new Map(r.matches.filter(m=>m && Array.isArray(m.locations?.displays))
+    .map(m=>[m.url,m.locations.displays])):new Map();
+  const report={...r,retrieved:r.retrieved.map(p=>({...p,
+    abstract:typeof p.abstract==='string'?p.abstract:'',
+    figures:(Array.isArray(p.figures)?p.figures:matches.get(p.url) || [])
+      .filter(f=>f && typeof f.label==='string' && PriorArt.validHTTPS(f.url) && f.url!==p.url)
+      .map(({label,url})=>({label,url}))}))};
+  // Older reports lack abstracts. Claim an automatic order only for the new
+  // format and recompute it from source fields instead of trusting saved ranks.
+  report.reading_queue=Array.isArray(r.reading_queue)?PriorArt.readingQueue(report.retrieved,report.query).map(
+    ({url,reading_rank,reading_score})=>({url,reading_rank,reading_score})): [];
+  if(r.reading_review)report.reading_review=PriorArt.scoredQueue(report,r.reading_review);
+  return report;
+}
+
+const irrigationExample={"topic":{"id":"irrigation","title":"滴灌与喷灌的水分利用效率","question":"田间作物在滴灌与喷灌条件下的水分利用效率是否已有直接比较？","comparison":"比较滴灌与喷灌，结局为水分利用效率。","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]}},"prior_art":{"attribution":"Ahmed M. Abdelghany et al. (2025), BMC Plant Biology 25, 634. Abstract excerpt with normalized spacing. https://doi.org/10.1186/s12870-025-06637-0 · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/","scope":"Europe PMC 相关性排序的前六条有摘要记录","query":"TITLE_ABS:\"drip irrigation\" AND TITLE_ABS:\"sprinkler irrigation\" AND TITLE_ABS:\"water use efficiency\"","fetched_at":"2026-11-27T09:28:00.190Z","screened":6,"groups":{"a":["drip irrigation","drip-irrigated","drip"],"b":["sprinkler irrigation","sprinkler-irrigated","sprinkler"],"outcome":["water use efficiency","water-use efficiency","WUE"]},"screening":[{"url":"https://europepmc.org/article/MED/42884909","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/41756658","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/MED/40369413","tier":"priority","note":"同一比较句出现两组、指标及结果措辞"},{"url":"https://europepmc.org/article/PPR/PPR1062227","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/AGR/IND609429801","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"},{"url":"https://europepmc.org/article/PPR/PPR1105336","tier":"unconfirmed","note":"找到两组，附近未定位指定指标"}],"status":"优先核读对照线索","matches":[{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","locator":"Abstract","excerpt":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","basis":"同一比较句出现两组、指标及结果措辞","context":"","full_text_status":"仅摘要（开放正文获取或处理未完成）","locations":{"comparison":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"result":{"text":"Drip irrigation demonstrated the highest WUE at 3.70 kg/m³, significantly surpassing sprinkler irrigation at 3.32 kg/m³ and surface irrigation at 3.03 kg/m³.","locator":"Abstract"},"displays":[],"review":false}}],"proposed":"比较滴灌与喷灌，结局为水分利用效率。","search_url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%28TITLE_ABS%3A%22drip+irrigation%22+AND+TITLE_ABS%3A%22sprinkler+irrigation%22+AND+TITLE_ABS%3A%22water+use+efficiency%22%29+AND+HAS_ABSTRACT%3AY&format=json&resultType=core&pageSize=6","retrieved":[{"title":"Combined Effects of Hybrid Pressurized Irrigation and High-Intensity Legume Intercropping on Productivity, Water Use Efficiency, and Soil Carbon Dynamics in Sugarcane-Based Cropping Systems.","url":"https://europepmc.org/article/MED/42884909","doi":"10.3390/plants15193045","pmcid":"PMC13667159","coverage":"已检索开放正文与摘要","rank":1},{"title":"Optimizing water and nitrogen management in a wheat-maize rotation system: synergistic increases in grain yield, resource use efficiency, and economic and environmental benefits.","url":"https://europepmc.org/article/MED/41756658","doi":"10.3389/fpls.2026.1769742","pmcid":"PMC12932497","coverage":"已检索开放正文与摘要","rank":2},{"title":"Improving maize yield in newly reclaimed soils: effects of irrigation, mulching, and foliar treatments.","url":"https://europepmc.org/article/MED/40369413","doi":"10.1186/s12870-025-06637-0","pmcid":"PMC12076918","coverage":"仅摘要（开放正文获取或处理未完成）","rank":3},{"title":"Enhancing Sugar Beet Productivity and Quality Using Bio-Stimulants and Artificial Intelligence Techniques in Modern Irrigation Systems in New Lands","url":"https://europepmc.org/article/PPR/PPR1062227","doi":"10.21203/rs.3.rs-7023657/v1","pmcid":null,"coverage":"仅摘要","rank":4},{"title":"Towards sustainable potato production in China: Optimizing nitrogen and water management with 5R strategies","url":"https://europepmc.org/article/AGR/IND609429801","doi":null,"pmcid":null,"coverage":"仅摘要","rank":5},{"title":"Modeling and Optimizing Wheat Yield under Climate Variability Using Artificial Intelligent and CropWat: A Comparative Study in Nubariya, Egypt","url":"https://europepmc.org/article/PPR/PPR1105336","doi":"10.21203/rs.3.rs-7553639/v1","pmcid":null,"coverage":"仅摘要","rank":6}]}};
 'use strict';
 
 // Build routes only from the public field. The local case never enters this module.
@@ -1927,7 +2182,14 @@ async function findPriorArt(card, query, {questionOnly=false}={}) {
   report.provider=corpus.provider;
   if(corpus.searches)report.searches=corpus.searches;
   if(corpus.warning)report.warning=corpus.warning;
-  report.retrieved=articles.map((a,i)=>({title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,coverage:a.full_text_status,rank:i+1}));
+  report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
+    abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
+    figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
+      label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)
+    }))}));
+  report.reading_queue=prior.readingQueue(report.retrieved,query).map(p=>({
+    url:p.url,reading_rank:p.reading_rank,reading_score:p.reading_score
+  }));
   return report;
 }
 if(typeof module!=='undefined' && module.exports)module.exports={lookup,bodyPassages,displayItems,findPriorArt};
@@ -2023,7 +2285,7 @@ const ReviewPanel=(()=>{
   function restore(data){
     const {workspaceDraft:workspace,...snapshot}=data;
     const input=TopicForge.readCase(snapshot.input);
-    const before=$('intake').querySelectorAll('input,textarea');
+    const before=$('intake').querySelectorAll('input,textarea,#outcomeAccess');
     if([...before].some(f=>f.value.trim())){
       const matches=JSON.stringify(form())===JSON.stringify(input);
       if(!matches)throw Error('调研文件属于另一案例。请先选择「新建空白案例」，再恢复该文件。');
@@ -2284,7 +2546,7 @@ const ReviewPanel=(()=>{
 
 'use strict';
 const $=id=>document.getElementById(id);
-const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
+const fields=['title','context','outcome','outcomeAccess','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let run=null, selected=null, revision=0;
 let demo=null, ledger=null;
@@ -2452,6 +2714,7 @@ function renderPriorReport(report,content) {
     if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
   }
   filter.addEventListener('input',showPapers);showPapers();content.append(cards);
+  if(retrieved.length)content.insertBefore(readingPanel(report),cards);
   if(report.warning)content.append(el('p',report.warning,'meta'));
   if(report.attribution)content.append(el('p',report.attribution,'meta'));
   if(report.assessment)content.append(dl([['核读结论',report.assessment.relation],['已有工作做到哪里',report.assessment.known],['仍值得追问什么',report.assessment.remaining]]));
@@ -2659,19 +2922,36 @@ function renderRun(){
   }
   output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }
+let questionRevision=0;
+$('readingSearchFile').onchange=async event=>{
+  const field=event.target,file=field.files[0],box=$('questionResults');
+  if(!file)return;
+  const token=++questionRevision;
+  try{
+    const snapshot=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(token!==questionRevision)return;
+    const report=restoreReadingReport(snapshot),panel=readingPanel(report,true);panel.open=true;
+    $('publicQuestion').value=report.query;
+    box.replaceChildren(el('p','已打开 '+report.retrieved.length+' 篇检索题录'),panel,
+      button('保存本次查重',()=>save('TopicForge-问题查重.json',{...snapshot,prior_art:report})));
+  }catch(error){if(token===questionRevision)box.textContent='打开失败。'+error.message;}
+  finally{field.value='';}
+};
 $('questionSearch').addEventListener('submit',async event=>{
   event.preventDefault();
   const field=$('publicQuestion'),query=field.value.trim(),box=$('questionResults');
   const submit=event.currentTarget.querySelector('button');
   if(!query)return;
+  const token=++questionRevision;
   submit.disabled=true;box.textContent='正在查找论文与开放原文…';
   try {
     const topic={title:query,question:query};
     const report=await findPriorArt(topic,query,{questionOnly:true});
+    if(token!==questionRevision)return;
     if(query!==field.value.trim()){box.textContent='问题已修改，请重新查找。';return;}
     renderPriorReport(report,box);
     box.append(button('保存本次查重',()=>save('TopicForge-问题查重.json',{topic,prior_art:report})));
-  } catch(error){box.textContent='检索未完成。'+error.message;}
+  } catch(error){if(token===questionRevision)box.textContent='检索未完成。'+error.message;}
   finally{submit.disabled=false;}
 });
 $('intake').addEventListener('submit',event=>{

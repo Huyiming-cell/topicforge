@@ -51,6 +51,13 @@
             <label for="title">案例名称</label><input required id="title">
             <label for="context">研究对象或情境</label><input required id="context">
             <label for="outcome">希望观察什么</label><input required id="outcome">
+            <label for="outcomeAccess">主要观察量所需数据 <small>选填</small></label>
+            <select id="outcomeAccess">
+              <option value="" selected>请选择</option>
+              <option value="available">已有数据或已确认可以取得</option>
+              <option value="unconfirmed">待确认，可以学习或尝试获取</option>
+              <option value="unavailable">无法取得，也无法补采</option>
+            </select>
             <label for="seed">已有想法 <small>选填</small></label><textarea id="seed" rows="2"></textarea>
             <label for="keywords">主题词 <small>每行一个，或用逗号分隔</small></label><textarea required id="keywords" rows="2"></textarea>
             <label for="capabilities">已具备的条件 <small>每行一项</small></label><textarea id="capabilities" rows="2"></textarea>
@@ -67,6 +74,7 @@
             <p class="meta">按问题查找 PubMed 论文，并从可读取的原文定位图表。检索只发送此栏的公开词项。</p>
             <button class="primary" type="submit">查这个问题</button>
           </form>
+            <label class="files">打开已保存的检索（JSON）<input id="readingSearchFile" type="file" accept=".json,application/json"></label>
           <div id="questionResults" aria-live="polite"></div>
         </details>
         <div id="reviewArea" class="panel-body" hidden></div>

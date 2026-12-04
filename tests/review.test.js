@@ -30,8 +30,8 @@ function audit(ids) {
     conclusion:'Registered screening and checks complete.', unresolved:0, stateOfField:'Paired evaluations exist.',
     nearest:'Reference sensor comparisons use co-located sites.', conflicts:'Results from new climates remain uncertain.'};
 }
-function complete(impl = review) {
-  const ledger = impl.create(example, scope);
+function complete(impl = review, input = example) {
+  const ledger = impl.create(input, scope);
   const a = paper('MED:123','10.1111/test','123');
   append(ledger, 0, [a, paper('MED:222')]);
   append(ledger, 1, [paper('doi:10.1111/test','10.1111/test')]);
@@ -41,6 +41,29 @@ function complete(impl = review) {
   impl.seal(ledger,{...audit([rows[0].id]),evidenceSnapshot:impl.evidenceSnapshot(ledger)});
   return ledger;
 }
+
+test('outcome feasibility is shared by generation, the model preflight and earlier reviewed exports', async () => {
+  const workflow=require('../review-workflow.js');
+  const model=require('../literature.js').generateWithModel;
+  const input={...example,outcome:'每周迟交比例',constraints:['无法记录每周迟交比例，也无法补采数据']};
+  const ledger=complete(review,input);
+  assert.throws(()=>workflow.generate(ledger,input),/暂缓构题.*迟交比例/);
+  await assert.rejects(model(input,ledger,'unused','1'),/暂缓构题/);
+  const old={review:ledger,input:core.readCase(input),reviewSnapshot:review.snapshot(ledger),candidates:[{id:'A'}]};
+  assert.throws(()=>require('../proposal.js').create(old,'A'),/暂缓构题/);
+  for (const constraints of [['无法获得经费，不能补采'],['不能测量室外湿度'],['能否测量主要指标待确认，可以去学'],
+    ['目前无法测量主要指标'],['无法测量主要指标，但下周可补测'],['无法测量主要指标，后续可由合作者取得'],
+    ['没有测量主要指标的预算，但已具备历史记录'],['无法测量主要指标','不能补采交通流量']]) {
+    assert.equal(workflow.outcomeBlock({...input,constraints}),'');
+  }
+  const possible={...input,constraints:['能学，但还未确认能获得这些数据'],outcomeAccess:'unconfirmed'};
+  const conditional=workflow.generate(complete(review,possible),possible);
+  assert.ok(conditional.candidates[0].missing.some(reason=>reason.includes(possible.outcome)));
+  assert.equal(workflow.outcomeBlock({...input,outcomeAccess:'available'}),'');
+  assert.match(workflow.outcomeBlock({...possible,outcomeAccess:'unavailable'}),/无法补采/);
+  assert.throws(()=>core.readCase({...input,outcomeAccess:'maybe'}),/数据状态/);
+  assert.ok(!Object.hasOwn(core.readCase(example),'outcomeAccess'));
+});
 
 test('registered five-year review, full-text corpus, synthesis and zero-topic option', () => {
   const ledger = complete();

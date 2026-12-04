@@ -22,10 +22,13 @@ const TopicForge = (() => {
   }
   function readCase(x) {
     if (!x || typeof x !== 'object') throw Error('案例需要 JSON 对象');
+    const access=x.outcomeAccess;
+    if (access != null && access !== '' && !['available','unconfirmed','unavailable'].includes(access))
+      throw Error('主要观察量的数据状态无效');
     return {title:str(x.title,'课题背景'), seed:str(x.seed,'想法',true),
       context:str(x.context,'研究对象或情境'), outcome:str(x.outcome,'主要观察量'),
       keywords:list(x.keywords,'主题词',true), capabilities:list(x.capabilities,'可用条件'),
-      constraints:list(x.constraints,'约束')};
+      constraints:list(x.constraints,'约束'), ...(access ? {outcomeAccess:access} : {})};
   }
   function readLibrary(a) {
     if (!Array.isArray(a) || a.length > 2000) throw Error('资料库需要 JSON 数组，最多 2000 条');

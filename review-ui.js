@@ -89,7 +89,7 @@ const ReviewPanel=(()=>{
   function restore(data){
     const {workspaceDraft:workspace,...snapshot}=data;
     const input=TopicForge.readCase(snapshot.input);
-    const before=$('intake').querySelectorAll('input,textarea');
+    const before=$('intake').querySelectorAll('input,textarea,#outcomeAccess');
     if([...before].some(f=>f.value.trim())){
       const matches=JSON.stringify(form())===JSON.stringify(input);
       if(!matches)throw Error('调研文件属于另一案例。请先选择「新建空白案例」，再恢复该文件。');

@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const fields=['title','context','outcome','seed','keywords','capabilities','constraints'];
+const fields=['title','context','outcome','outcomeAccess','seed','keywords','capabilities','constraints'];
 const lists=['keywords','capabilities','constraints'];
 let run=null, selected=null, revision=0;
 let demo=null, ledger=null;
@@ -168,6 +168,7 @@ function renderPriorReport(report,content) {
     if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
   }
   filter.addEventListener('input',showPapers);showPapers();content.append(cards);
+  if(retrieved.length)content.insertBefore(readingPanel(report),cards);
   if(report.warning)content.append(el('p',report.warning,'meta'));
   if(report.attribution)content.append(el('p',report.attribution,'meta'));
   if(report.assessment)content.append(dl([['核读结论',report.assessment.relation],['已有工作做到哪里',report.assessment.known],['仍值得追问什么',report.assessment.remaining]]));
@@ -375,19 +376,36 @@ function renderRun(){
   }
   output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }
+let questionRevision=0;
+$('readingSearchFile').onchange=async event=>{
+  const field=event.target,file=field.files[0],box=$('questionResults');
+  if(!file)return;
+  const token=++questionRevision;
+  try{
+    const snapshot=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(token!==questionRevision)return;
+    const report=restoreReadingReport(snapshot),panel=readingPanel(report,true);panel.open=true;
+    $('publicQuestion').value=report.query;
+    box.replaceChildren(el('p','已打开 '+report.retrieved.length+' 篇检索题录'),panel,
+      button('保存本次查重',()=>save('TopicForge-问题查重.json',{...snapshot,prior_art:report})));
+  }catch(error){if(token===questionRevision)box.textContent='打开失败。'+error.message;}
+  finally{field.value='';}
+};
 $('questionSearch').addEventListener('submit',async event=>{
   event.preventDefault();
   const field=$('publicQuestion'),query=field.value.trim(),box=$('questionResults');
   const submit=event.currentTarget.querySelector('button');
   if(!query)return;
+  const token=++questionRevision;
   submit.disabled=true;box.textContent='正在查找论文与开放原文…';
   try {
     const topic={title:query,question:query};
     const report=await findPriorArt(topic,query,{questionOnly:true});
+    if(token!==questionRevision)return;
     if(query!==field.value.trim()){box.textContent='问题已修改，请重新查找。';return;}
     renderPriorReport(report,box);
     box.append(button('保存本次查重',()=>save('TopicForge-问题查重.json',{topic,prior_art:report})));
-  } catch(error){box.textContent='检索未完成。'+error.message;}
+  } catch(error){if(token===questionRevision)box.textContent='检索未完成。'+error.message;}
   finally{submit.disabled=false;}
 });
 $('intake').addEventListener('submit',event=>{
