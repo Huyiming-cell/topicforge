@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk https://api.crossref.org; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://www.ebi.ac.uk https://api.crossref.org https://eutils.ncbi.nlm.nih.gov; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#101419">
   <title>TopicForge · 课题工作台</title>
   <style>/*STYLE*/</style>
@@ -61,6 +61,14 @@
       </section>
       <section class="panel" id="results" aria-labelledby="results-title">
         <div class="panel-head"><span class="panel-icon sheets" aria-hidden="true"></span><h2 id="results-title">文献调研</h2></div>
+        <details class="panel-body"><summary>用一个问题查相近论文</summary>
+          <form id="questionSearch"><label for="publicQuestion">可公开的英文研究问题</label>
+            <input id="publicQuestion" maxlength="400" required>
+            <p class="meta">按问题查找 PubMed 论文，并从可读取的原文定位图表。检索只发送此栏的公开词项。</p>
+            <button class="primary" type="submit">查这个问题</button>
+          </form>
+          <div id="questionResults" aria-live="polite"></div>
+        </details>
         <div id="reviewArea" class="panel-body" hidden></div>
         <div id="output" class="panel-body"></div>
       </section>

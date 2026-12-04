@@ -33,14 +33,14 @@ function saveRun(dir,input,library,run){
     status:run.status,engine:run.engine,hashes:Object.fromEntries(Object.entries(files).map(([k,v])=>[k,digest(v)]))}),{flag:'wx'});
 }
 async function main([cmd,...a]){
-  if(!cmd || cmd==='--help'){ console.log(usage+'\nnode cli.js prior-art TOPIC.json "公开检索词" NEW_REPORT.json'); return; }
+  if(!cmd || cmd==='--help'){ console.log(usage+'\nnode cli.js prior-art "公开英文问题?" NEW_REPORT.json\nnode cli.js prior-art TOPIC.json "公开检索词" NEW_REPORT.json'); return; }
   if(cmd.startsWith('review-') && await require('./review-cli.js').command(cmd,a))return;
-  if(cmd==='prior-art' && a.length===3){
-    const [file,query,dest]=a, topic=read(file);
+  if(cmd==='prior-art' && [2,3].includes(a.length)){
+    const [query,dest]=a.slice(-2), topic=a.length===2?{title:query,question:query}:read(a[0]);
     if(typeof topic.title!=='string'||!topic.title.trim()||typeof topic.question!=='string'||!topic.question.trim())
       throw Error('候选文件需要 title 和 question');
     if(fs.existsSync(dest))throw Error('输出文件已存在');
-    const prior_art=await findPriorArt(topic,query);
+    const prior_art=await findPriorArt(topic,query,{questionOnly:a.length===2});
     fs.writeFileSync(dest,json({topic,prior_art}),{flag:'wx'});
     console.log(prior_art.status,prior_art.screened,'条记录，保存至',dest);return;
   }

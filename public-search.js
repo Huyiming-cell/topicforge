@@ -1,9 +1,9 @@
 'use strict';
 // Only the explicit public query is sent to Europe PMC. This function never sees a case file.
-async function lookup(query,timeoutMs=30000){
+async function lookup(query,timeoutMs=30000,pageSize=6){
   if(typeof query!=='string'||!query.trim()||query.length>400)throw Error('公开检索词长度应为 1–400 字符');
   const url=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
-  url.search=new URLSearchParams({query:'('+query+') AND HAS_ABSTRACT:Y',format:'json',resultType:'core',pageSize:'6'}).toString();
+  url.search=new URLSearchParams({query:'('+query+') AND HAS_ABSTRACT:Y',format:'json',resultType:'core',pageSize:String(pageSize)}).toString();
   const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(timeoutMs)});
   if(!res.ok)throw Error('Europe PMC 返回 '+res.status);
   const data=await res.json();
@@ -36,8 +36,11 @@ function displayItems(xml) {
   for(const m of xml.matchAll(/<(table-wrap|fig)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1>/gi)){
     const id=/(?:^|\s)id=["']([\w.:-]+)["']/.exec(m[2])?.[1];
     const label=clean(/<label\b[^>]*>([\s\S]*?)<\/label>/i.exec(m[3])?.[1]||'');
-    const caption=clean(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(m[3])?.[1]||'');
-    if(label && caption)items.push({id,label,caption:caption.slice(0,600)});
+    const raw=/<caption\b[^>]*>([\s\S]*?)<\/caption>/i.exec(m[3])?.[1]||'';
+    const caption=clean(raw);
+    const parts=[...raw.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].flatMap(p=>
+      clean(p[1]).split(/\s+(?=\([a-z]\)\s|[a-z]\)\s)/i)).filter(Boolean);
+    if(label && caption)items.push({id,label,caption,parts});
   }
   return items;
 }
@@ -60,42 +63,96 @@ function bodyPassages(xml) {
     else if(match[1]!==undefined && sections.length) sections[sections.length-1]=clean(match[1]);
     else if(match[2]!==undefined) {
       const locator=sections.filter(Boolean).join(' / ') || 'Body';
-      const sentences=clean(match[2]).split(/(?<=[.!?。！？])\s+/u);
+      const sentences=clean(match[2]).split(/(?<=[.!?。！？])(?<!\bfig\.)(?<!\bfigs\.)(?<!\bvs\.)\s+/iu);
+      // An explicitly named experiment may introduce the result in the following
+      // sentence. Carry it only inside a paragraph with a single experiment.
+      const experiments=[...new Set([...clean(match[2]).matchAll(/\bexperiment\s+(\d+)\b/gi)].map(m=>m[1]))];
       for(const [index,sentence] of sentences.entries()){
-        if(sentence.length>=24) entries.push({text:sentence,locator,context:(sentences[index+1] || '').slice(0,550)});
+        if(sentence.length>=24) entries.push({text:sentence,locator,...(experiments.length===1?{experiment:experiments[0]}:{}),context:(sentences[index+1] || '').slice(0,550)});
       }
     }
   }
   return entries;
 }
 
-async function findPriorArt(card, query) {
+// Compare the article's own front matter, never IDs from its reference list.
+function matchesFrontMatter(xml,article) {
+  const meta=/<article-meta\b[^>]*>([\s\S]*?)<\/article-meta>/i.exec(xml)?.[1] || '';
+  const expected={pmc:article.pmcid,pmcid:article.pmcid,doi:article.doi};
+  const checks=[];
+  for(const id of meta.matchAll(/<article-id\b[^>]*pub-id-type=["'](pmc|pmcid|doi)["'][^>]*>([^<]+)<\/article-id>/gi)){
+    const type=id[1].toLowerCase();
+    if(!expected[type])continue;
+    const norm=v=>type==='doi'?v.trim().toLowerCase():v.trim().replace(/^PMC/i,'');
+    checks.push(norm(id[2])===norm(expected[type]));
+  }
+  return checks.length ? checks.every(Boolean) : null;
+}
+
+function publicQuestion(query) {
+  return /[?？]$/.test(query) || /^(does|do|did|is|are|can|how|what|whether)\s/i.test(query);
+}
+
+async function findPriorArt(card, query, {questionOnly=false}={}) {
+  if(typeof query!=='string'||!query.trim()||query.length>400)throw Error('公开问题或检索式长度应为 1–400 字符');
+  query=query.trim();
   const checker=typeof module!=='undefined' && module.exports?require('./comparison-screen.js'):ComparisonScreen;
+  const prior=typeof module!=='undefined' && module.exports?require('./prior-art.js'):PriorArt;
+  const pubmed=typeof module!=='undefined' && module.exports?require('./pubmed-search.js'):PubMedSearch;
   const groups=checker.validate(card.groups);
-  const corpus=await lookup(query,60000);
-  async function addBody(article){
-    if(!/^PMC\d+$/.test(article.pmcid || '')) return {...article,full_text_status:'仅摘要'};
-    try {
-      const url='https://www.ebi.ac.uk/europepmc/webservices/rest/'+article.pmcid+'/fullTextXML';
-      const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(50000)});
-      if(!res.ok) throw Error('全文不可用');
-      const xml=await res.text();
-      if(xml.length>4000000) throw Error('超出全文处理范围');
-      const passages=bodyPassages(xml);
-      return {...article,passages,displays:displayItems(xml),full_text_status:passages.length?'已检索开放正文与摘要':'仅摘要（未提取到正文段落）'};
-    } catch {
-      return {...article,full_text_status:'仅摘要（开放正文获取或处理未完成）'};
+  const question=questionOnly || publicQuestion(query);
+  const portableBoolean=/\b(?:AND|OR|NOT)\b/.test(query) && !/[:\[\]]/.test(query);
+  const usePubMed=question || portableBoolean;
+  let corpus;
+  if(usePubMed) {
+    try {corpus=await pubmed.search(query);}
+    catch(error) {
+      if(question)throw error;
+      corpus=await lookup(query,30000,24);
+      corpus.warning='PubMed 检索未完成。'+error.message;
     }
+  } else corpus=await lookup(query,30000,24);
+  const fromPubMed=corpus.provider==='PubMed';
+
+  async function addBody(article) {
+    if(!/^PMC\d+$/.test(article.pmcid || ''))return {...article,full_text_status:article.abstract?'仅摘要':'仅题录'};
+    async function europeText() {
+      const url='https://www.ebi.ac.uk/europepmc/webservices/rest/'+article.pmcid+'/fullTextXML';
+      const res=await fetch(url,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});
+      if(!res.ok) throw Error('全文不可用');
+      return res.text();
+    }
+    const ncbiText=()=>pubmed.fullText(article.pmcid);
+    for(const read of (fromPubMed?[ncbiText,europeText]:[europeText,ncbiText])){
+      try {
+        const xml=await read();
+        if(xml.length>4000000)continue;
+        const identity=matchesFrontMatter(xml,article);
+        if(identity===false || (fromPubMed && identity!==true))continue;
+        const passages=bodyPassages(xml), displays=displayItems(xml);
+        if(passages.length || displays.length)return {...article,passages,displays,
+          full_text_status:'已检索'+(read===ncbiText?' PMC':' Europe PMC')+' 开放原文'};
+      } catch { /* Try the other public archive for this article. */ }
+    }
+    return {...article,full_text_status:article.abstract?'仅摘要（开放正文获取或处理未完成）':'仅题录'};
   }
-  const articles=[];
-  for(let i=0;i<corpus.articles.length;i+=3){
-    articles.push(...await Promise.all(corpus.articles.slice(i,i+3).map(addBody)));
+  const relevance=fromPubMed?prior.abstractRelevance(corpus.articles,query):[];
+  const articles=corpus.articles.map((a,i)=>({...a,search_rank:fromPubMed?i+1:null,abstract_relevance:relevance[i],
+    full_text_status:a.abstract?'已筛摘要，未取正文':'仅题录'}));
+  const eligible=articles.flatMap((a,i)=>/^PMC\d+$/.test(a.pmcid || '')?[i]:[])
+    .sort((i,j)=>Number(articles[i].is_review)-Number(articles[j].is_review) ||
+      (fromPubMed?priority(articles[j])-priority(articles[i]):0)).slice(0,12);
+  function priority(a){return 12*a.abstract_relevance+8/Math.sqrt(a.best_route_rank);}
+  for(let i=0;i<eligible.length;i+=3){
+    await Promise.all(eligible.slice(i,i+3).map(async j=>{ articles[j]=await addBody(articles[j]); }));
   }
-  const prior=typeof module!=='undefined' && module.exports ? require('./prior-art.js') : PriorArt;
-  // IDs in a fresh search identify this corpus only.
-  const report=prior.rank({...card,groups,refs:[]},articles,{query:corpus.query,fetched_at:corpus.fetched_at,scope:'Europe PMC 相关性排序的前六条有摘要记录'});
+  const scope=fromPubMed?'PubMed 相关性检索，每式最多 12 条，交错合并去重':'Europe PMC 排序靠前的最多 24 条有摘要记录';
+  const report=prior.rank({...card,groups,refs:[]},articles,{query,fetched_at:corpus.fetched_at,scope});
   if(!groups && report.matches.length)report.status='主题线索，尚未核对两组';
   report.search_url=corpus.request;
+  report.provider=corpus.provider;
+  if(corpus.searches)report.searches=corpus.searches;
+  if(corpus.warning)report.warning=corpus.warning;
   report.retrieved=articles.map((a,i)=>({title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,coverage:a.full_text_status,rank:i+1}));
   return report;
 }

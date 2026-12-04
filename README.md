@@ -4,6 +4,16 @@ TopicForge is a local-first research workbench. Enter a research setting, availa
 
 **快速试用**　下载仓库 ZIP 并解压，双击 `index.html`。新案例从「文献调研」开始。以前保存的示例可单独浏览。命令行需要 Node.js 22 或更高版本，无须安装项目依赖。
 
+## 只查一个研究问题
+
+打开工作台的「用一个问题查相近论文」，输入可公开的英文问题，也可在命令行直接运行。无需先填写案例。
+
+~~~sh
+node cli.js prior-art "Does evening light exposure change sleep timing?" search-result.json
+~~~
+
+问题查询在 PubMed 按几种检索式取回每式最多 12 条题录，合并排序，从最多 12 篇可尝试取得全文的记录中回查具体测量与图表。结果保留检索式、各式命中数、题录顺序和访问范围。图表链接指向原文。开放接口只有摘要时，可打开 PubMed 查看是否另有图注。英文关键词和 Europe PMC 字段检索式仍可用于候选内的查重入口。写入正式报告的引用仍需经过本次调研的筛读与核查。
+
 ## 从输入到候选
 
 1. **登记范围。** 写明研究对象、平台、条件和想法，再登记截止日、纳排标准及可公开的检索词。分别覆盖对象、平台、应用情境及其交叉，补入别名。按学科写明语言、文献类型等范围限制。每个库每行一条检索式。Europe PMC 支持其检索语法，Crossref 使用书目文本匹配或精确的 `doi:10.…`。

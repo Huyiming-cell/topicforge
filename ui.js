@@ -106,40 +106,48 @@ function runAction(label,fn,cls){
   },cls);
 }
 function ref(r){const p=el('p');const a=el('a',r.title);a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';p.append(a,el('br'),document.createTextNode(r.finding+'（'+r.level+'，'+r.locator+'）'));return p;}
+function renderPriorReport(report,content) {
+  content.replaceChildren(dl(PriorArt.rows(report)));
+  for(const m of [...report.matches,...(report.leads||[])]) {
+    const a=el('a','打开原文 · '+m.title);
+    a.href=m.url;a.target='_blank';a.rel='noopener noreferrer';
+    const line=el('p');line.append(a);content.append(line);
+    if(m.locations && !m.locations.displays.length && /^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/\d+\/$/.test(m.url)){
+      const figures=el('a','到 PubMed 核对是否有图注');
+      figures.href=m.url+'#figures';figures.target='_blank';figures.rel='noopener noreferrer';
+      const line=el('p');line.append(figures);content.append(line);
+    }
+    for(const item of m.locations?.displays || []){
+      const link=el('a','查看 '+item.label);link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+      const row=el('p');row.append(link);content.append(row);
+    }
+  }
+  if(report.retrieved?.length){
+    const original=el('details',undefined,'original-order');
+    original.append(el('summary',(report.provider==='PubMed'?'查看 PubMed 各检索式合并顺序（':'查看 Europe PMC 原始排序（')+report.retrieved.length+' 篇）'));
+    const list=el('ol');
+    for(const paper of report.retrieved){
+      const row=el('li'),link=el('a',paper.title);
+      link.href=paper.url;link.target='_blank';link.rel='noopener noreferrer';
+      const index=report.matches.findIndex(m=>m.url===paper.url);
+      const fit=report.screening?.find(p=>p.url===paper.url);
+      row.append(link,el('div',(index<0?'未列入前三':'第 '+(index+1)+' 条线索')+' · '+paper.coverage+(fit?' · '+fit.note:''),'meta'));list.append(row);
+    }
+    original.append(list);content.append(original);
+  }
+  if(report.search_url && !report.matches.length && report.query){
+    const link=el('a','用本次公开检索词到 Crossref 补查');
+    link.href='https://search.crossref.org/?q='+encodeURIComponent(report.query);
+    link.target='_blank';link.rel='noopener noreferrer';content.append(link);
+  }
+}
 function priorDetails(card) {
   const section=el('details',undefined,'prior-panel');
   const label=el('summary','课题查重 · '+(card.prior_art.assessment?card.prior_art.assessment.relation:card.prior_art.status));
   const content=el('div');
   function refresh() {
     const report=card.prior_art;
-    content.replaceChildren(dl(PriorArt.rows(report)));
-    for(const m of [...report.matches,...(report.leads||[])]) {
-      const a=el('a','打开原文 · '+m.title);
-      a.href=m.url;a.target='_blank';a.rel='noopener noreferrer';
-      const line=el('p');line.append(a);content.append(line);
-      for(const item of m.locations?.displays || []){
-        const link=el('a','查看 '+item.label);link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-        const row=el('p');row.append(link);content.append(row);
-      }
-    }
-    if(report.retrieved?.length){
-      const original=el('details',undefined,'original-order');
-      original.append(el('summary','查看 Europe PMC 原始排序（'+report.retrieved.length+' 篇）'));
-      const list=el('ol');
-      for(const paper of report.retrieved){
-        const row=el('li'),link=el('a',paper.title);
-        link.href=paper.url;link.target='_blank';link.rel='noopener noreferrer';
-        const index=report.matches.findIndex(m=>m.url===paper.url);
-        const fit=report.screening?.find(p=>p.url===paper.url);
-        row.append(link,el('div',(index<0?'未列入前三':'第 '+(index+1)+' 条线索')+' · '+paper.coverage+(fit?' · '+fit.note:''),'meta'));list.append(row);
-      }
-      original.append(list);content.append(original);
-    }
-    if(report.search_url && !report.matches.length && report.query){
-      const link=el('a','用本次公开检索词到 Crossref 补查');
-      link.href='https://search.crossref.org/?q='+encodeURIComponent(report.query);
-      link.target='_blank';link.rel='noopener noreferrer';content.append(link);
-    }
+    renderPriorReport(report,content);
     label.textContent='课题查重 · '+(report.assessment?.relation || report.status);
   }
   function update(report) {
@@ -147,7 +155,7 @@ function priorDetails(card) {
     if(selected?.id===card.id) choose(card.id,false,selectedView);
   }
   const field=el('input');field.maxLength=400;field.value=card.prior_art.query || '';
-  const fieldLabel=el('label','公开检索词（发送至 Europe PMC）');fieldLabel.append(field);
+  const fieldLabel=el('label','公开检索词或英文问题（PubMed / Europe PMC）');fieldLabel.append(field);
   const groupFields={};
   const groupBox=el('fieldset');
   groupBox.append(el('legend','按实际比较筛选'),el('small','按文献用语填写两组和指标，同义词用 | 分隔。三栏留空可浏览主题线索。这些词只在本机核对。'));
@@ -159,7 +167,7 @@ function priorDetails(card) {
     const entries=Object.entries(groupFields).map(([k,f])=>[k,f.value.split('|').map(v=>v.trim()).filter(Boolean)]);
     return entries.some(([,v])=>v.length)?Object.fromEntries(entries):null;
   }
-  const hint=el('p','检索最多六条摘要，并尝试读取开放正文。词项匹配提供核读线索，科学新颖性仍需核对原文。','meta');
+  const hint=el('p','检索公开题录，并尝试定位原文的测量指标与图表。','meta');
   const state=el('p',undefined,'meta');state.setAttribute('role','status');
   const search=button('查找相近论文',async()=>{
     const query=field.value.trim(), token=revision;
@@ -297,7 +305,7 @@ function renderRun(){
       for(const key of c.refs)details.append(ref(run.evidence.find(x=>x.id===key)));
       const act=el('div',undefined,'actions');act.append(runAction('查看方向 '+c.id+' 的开题讨论草稿',()=>choose(c.id,true,'proposal'),'primary'),
         runAction('选择 '+c.id+' 并生成讨论稿',()=>choose(c.id)));
-      if(isDemo())card.append(priorDetails(c));
+      card.append(priorDetails(c));
       card.append(details,act);output.append(card);}
     output.append(runAction('下载全部讨论草稿（每题一份 Word）',()=>{
       const entries=run.candidates.map(card=>{
@@ -319,6 +327,21 @@ function renderRun(){
   }
   output.append(runAction('保存本次候选与检索记录',()=>save('TopicForge-候选.json',run)));
 }
+$('questionSearch').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const field=$('publicQuestion'),query=field.value.trim(),box=$('questionResults');
+  const submit=event.currentTarget.querySelector('button');
+  if(!query)return;
+  submit.disabled=true;box.textContent='正在查找论文与开放原文…';
+  try {
+    const topic={title:query,question:query};
+    const report=await findPriorArt(topic,query,{questionOnly:true});
+    if(query!==field.value.trim()){box.textContent='问题已修改，请重新查找。';return;}
+    renderPriorReport(report,box);
+    box.append(button('保存本次查重',()=>save('TopicForge-问题查重.json',{topic,prior_art:report})));
+  } catch(error){box.textContent='检索未完成。'+error.message;}
+  finally{submit.disabled=false;}
+});
 $('intake').addEventListener('submit',event=>{
   event.preventDefault();
   try{

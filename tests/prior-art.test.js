@@ -30,7 +30,7 @@ test('公开检索只发送明确查询，正文失败保留摘要，无命中�
    return Response.json({resultList:{result:hits}});
  });
  const r=await findPriorArt({...selected,question:'Private lab notes'},'thermal noise');
- assert.equal(urls.length,2);assert.equal(new URL(urls[0]).searchParams.get('query'),'(thermal noise) AND HAS_ABSTRACT:Y');
+ assert.equal(urls.length,3);assert.equal(new URL(urls[2]).searchParams.get("db"),"pmc");assert.equal(new URL(urls[0]).searchParams.get('query'),'(thermal noise) AND HAS_ABSTRACT:Y');
  assert(!urls.some(u=>u.includes('Private')));
  assert.match(r.matches[0].full_text_status,/仅摘要/);assert.equal(r.matches[0].locator,'Abstract');
  hits=[{id:'4321',source:'MED',title:'Bird counts',abstractText:'A census of seasonal bird populations.'}];

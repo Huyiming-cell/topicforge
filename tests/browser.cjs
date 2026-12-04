@@ -4,6 +4,38 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 
+async function questionSearch(browser) {
+  const page=await browser.newPage({acceptDownloads:true});
+  try {
+    await page.route('https://eutils.ncbi.nlm.nih.gov/**',async route=>{
+      const u=new URL(route.request().url());
+      if(u.pathname.endsWith('esearch.fcgi')){
+        await route.fulfill({json:{esearchresult:{count:'1',idlist:['42']}}});return;
+      }
+      const entry='<PubmedArticle><MedlineCitation><PMID>42</PMID><Article><ArticleTitle>Sensor noise</ArticleTitle>'+
+        '<Abstract><AbstractText>RMS sensor noise changes with temperature.</AbstractText></Abstract></Article></MedlineCitation>'+
+        '<PubmedData><ArticleIdList><ArticleId IdType="pmc">PMC42</ArticleId></ArticleIdList></PubmedData></PubmedArticle>';
+      const article='<article><front><article-meta><article-id pub-id-type="pmcid">PMC42</article-id></article-meta></front>'+
+        '<body><sec><title>Results</title><p>We measured RMS sensor noise (Fig. 2b).</p></sec>'+
+        '<fig id="f2"><label>Fig. 2</label><caption><p>b) RMS noise at each temperature.</p></caption></fig></body></article>';
+      await route.fulfill({contentType:'application/xml',body:u.searchParams.get('db')==='pubmed'?entry:article});
+    });
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+    await page.getByText('用一个问题查相近论文',{exact:true}).click();
+    await page.getByLabel('可公开的英文研究问题').fill('Does temperature affect RMS sensor noise?');
+    await page.getByRole('button',{name:'查这个问题'}).click();
+    const box=page.locator('#questionResults');
+    await box.getByRole('button',{name:'保存本次查重'}).waitFor();
+    assert.match(await box.innerText(),/作者报告的测量 · Fig. 2b/);
+    assert.equal(await box.getByRole('link',{name:'查看 Fig. 2',exact:true}).getAttribute('href'),
+      'https://pmc.ncbi.nlm.nih.gov/articles/PMC42/#f2');
+    const [file]=await Promise.all([page.waitForEvent('download'),box.getByRole('button',{name:'保存本次查重'}).click()]);
+    const report=JSON.parse(fs.readFileSync(await file.path(),'utf8')).prior_art;
+    assert.equal(report.screened,1);
+    assert.equal(report.matches[0].locations.readouts[0].label,'Fig. 2b');
+  } finally {await page.close();}
+}
+
 async function reviewedCase(browser){
   const page=await browser.newPage({acceptDownloads:true});
   const urls=[],errors=[];
@@ -310,6 +342,7 @@ async function reviewedCase(browser){
     assert.equal(await page.locator('#output .card, details[open]').count(),0);
     assert.deepEqual(errors,[]);
     await reviewedCase(browser);
+    await questionSearch(browser);
     console.log('PASS: offline examples, five-year review registration, search and resume, screening, independent audit, review and draft exports, additional search, mobile layout');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

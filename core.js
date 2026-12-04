@@ -121,7 +121,7 @@ const TopicForge = (() => {
       '## 给导师的说明','',plain(d.pitch),'',...d.sections.flatMap(([k,v])=>['## '+k,'',plain(v),'']),
       '## 课题查重','',...prior.rows(d.prior_art).map(([k,v])=>plain(k)+'　'+plain(v)), '',
       ...[...d.prior_art.matches,...(d.prior_art.leads||[])].map(m=>'- '+plain(m.title)+' <'+encodeURI(m.url).replace(/[<>]/g,'')+'>'),'',
-      ...(d.prior_art.retrieved?.length?['## Europe PMC 原始排序','',
+      ...(d.prior_art.retrieved?.length?[(d.prior_art.provider==='PubMed'?'## PubMed 各检索式合并顺序':'## Europe PMC 原始排序'),'',
         ...d.prior_art.retrieved.map((m,i)=>(i+1)+'. '+plain(m.title)+' <'+encodeURI(m.url).replace(/[<>]/g,'')+'>' +
           (d.prior_art.screening?'　'+plain(d.prior_art.screening.find(p=>p.url===m.url)?.note||''):'')),'']:[]),
       '## 直接参考资料','',...d.evidence.flatMap(r=>['- '+plain(r.title)+' <'+encodeURI(r.url).replace(/[<>]/g,'')+'>',
