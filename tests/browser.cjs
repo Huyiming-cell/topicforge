@@ -108,7 +108,8 @@ async function automaticReading(browser) {
       const u=new URL(route.request().url());
       if(u.pathname.endsWith('esearch.fcgi'))return route.fulfill({json:{esearchresult:{count:'12',idlist:ids}}});
       const body=ids.map(id=>'<PubmedArticle><MedlineCitation><PMID>'+id+'</PMID><Article><ArticleTitle>Sensor '+id+
-        '</ArticleTitle><Abstract><AbstractText>We measured sensor noise at two temperatures and observed differences between temperatures.</AbstractText>'+
+        '</ArticleTitle>'+(id===ids[10]?'<ArticleDate DateType="Electronic"><Year>'+new Date().getUTCFullYear()+'</Year></ArticleDate>':'')+
+        '<Abstract><AbstractText>We measured sensor noise at two temperatures and observed differences between temperatures.</AbstractText>'+
         '</Abstract></Article></MedlineCitation></PubmedArticle>').join('');
       return route.fulfill({contentType:'application/xml',body:'<PubmedArticleSet>'+body+'</PubmedArticleSet>'});
     });
@@ -120,7 +121,9 @@ async function automaticReading(browser) {
     assert.equal(await rows.count(),10);
     assert.equal(await rows.first().locator(':scope > a').getAttribute('href'),retryURL);
     assert.equal(calls.length,10);assert.equal(new Set(calls).size,10);
-    assert(!(calls.includes(url(ids[9])) || calls.includes(url(ids[10]))));
+    assert.equal(await rows.nth(1).locator(':scope > a').getAttribute('href'),url(ids[10]));
+    assert.match(await rows.nth(1).innerText(),/年份 \+1\.2/);
+    assert(!(calls.includes(url(ids[8])) || calls.includes(url(ids[9]))));
     await rows.first().getByRole('button',{name:'重试本篇'}).click();
     await box.getByText('已完成 10 / 10 篇导读',{exact:true}).waitFor();
     assert.equal(calls.filter(u=>u===retryURL).length,2);
@@ -130,12 +133,15 @@ async function automaticReading(browser) {
     assert.equal(snapshot.prior_art.reading_order,'scholar_model');
     assert(queue.every(row=>row.brief.supports.length===3));assert.equal(queue[0].url,retryURL);
     delete queue[4].brief;
+    const scoreOnly=snapshot.prior_art.reading_scores.papers.find(p=>p.url===queue[4].url);
+    scoreOnly.brief={basis:'full_text',summary:'unverified',contribution:'unverified',limitation:'unverified',locator:'Figure 9'};
     const priorCalls=calls.length;
     await page.locator('#readingSearchFile').setInputFiles({name:'partial.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
     await box.getByText('已打开 12 篇检索题录',{exact:true}).waitFor();
     await box.getByText('已完成 10 / 10 篇导读',{exact:true}).waitFor();
     assert.equal(await rows.first().locator(':scope > a').getAttribute('href'),retryURL);
     assert.deepEqual(calls.slice(priorCalls),[queue[4].url]);assert.equal(rankCalls,1);
+    delete scoreOnly.brief;
     // Replacing a ranking while requests are running must stop the old queue.
     let release;
     holdPending=new Promise(resolve=>{release=resolve;});

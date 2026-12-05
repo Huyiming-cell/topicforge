@@ -39,3 +39,25 @@ test('brief writing stays inside the frozen top ten even when some records have 
   task.papers.reverse();assert.throws(()=>applyBriefs(r,task),/逐位/);
   task.papers.pop();assert.throws(()=>applyBriefs(r,task),/逐位/);
 });
+
+test('publication signals change the cutoff only within a relevance band and replay with the saved year',()=>{
+  const prior=require('../prior-art.js');
+  const rows=report.retrieved.map(p=>({...p,publication_year:2014}));
+  Object.assign(rows[10],{publication_year:2025,journal_source:'https://openalex.org/S1',journal_mean_citedness:86});
+  Object.assign(rows[11],{publication_year:2027,journal_mean_citedness:300});
+  Object.assign(rows[12],{publication_year:2026});
+  const saved={...report,retrieved:rows,reading_policy:prior.publicationPolicy,ranking_year:2026};
+  const packet=scored();
+  packet.papers[0].reading_value=3;
+  packet.papers[10].reading_value=1;
+  packet.papers[12].relevance=2;packet.papers[12].reading_value=5;
+  const ranked=scoredQueue(saved,packet);
+  assert.deepEqual(ranked.papers.slice(0,3).map(r=>r.url),[0,10,1].map(i=>rows[i].url));
+  assert.deepEqual(ranked.papers[1].bonus,{recent:1.2,venue:0.25,total:1.45});
+  assert.deepEqual(ranked.papers.find(r=>r.url===rows[11].url).bonus,{recent:0,venue:0,total:0});
+  assert.equal(ranked.papers.at(-1).url,rows[12].url);
+  assert.deepEqual(scoredQueue(saved,ranked),ranked);
+  assert(!scoredQueue(report,packet).papers.slice(0,10).some(r=>r.url===rows[10].url));
+  const fallback=readingQueue(rows.map((p,i)=>({...p,abstract:i===0?'sensor precision':''})),report.query,saved);
+  assert.deepEqual(fallback.slice(0,3).map(r=>r.id),['p0','p10','p12']);
+});

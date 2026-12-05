@@ -55,12 +55,26 @@ const PriorArt = (() => {
     });
   }
   const readingLimit=10;
-  function readingQueue(sources,query) {
+  const publicationPolicy='publication-aware-v1';
+  function publicationBonus(paper,report) {
+    if(report?.reading_policy!==publicationPolicy || !Number.isInteger(report.ranking_year))return null;
+    const year=paper.publication_year;
+    const age=Number.isInteger(year) && year>=1000?report.ranking_year-year:Infinity;
+    let recent=0;
+    if(age>=0 && age<=1)recent=120;
+    else if(age>=2 && age<=3)recent=60;
+    else if(age>=4 && age<=5)recent=30;
+    const journal=paper.journal_mean_citedness;
+    const venue=Number.isFinite(journal) && journal>=0 && /^https:\/\/openalex\.org\/S\d+$/.test(paper.journal_source || '')
+      ?Math.round(2.5*Math.min(journal,10)):0;
+    return {recent:recent/100,venue:venue/100,total:(recent+venue)/100};
+  }
+  function readingQueue(sources,query,report) {
     const papers=uniquePapers(sources);
     const scores=abstractRelevance(papers,query);
     const routeRank=p=>Number.isSafeInteger(p.best_route_rank) && p.best_route_rank>0?p.best_route_rank:Infinity;
-    return papers.map((paper,i)=>({...paper,reading_score:scores[i]}))
-      .sort((a,b)=>b.reading_score-a.reading_score || routeRank(a)-routeRank(b))
+    return papers.map((paper,i)=>({...paper,reading_score:scores[i],bonus:publicationBonus(paper,report)}))
+      .sort((a,b)=>b.reading_score-a.reading_score || (b.bonus?.total || 0)-(a.bonus?.total || 0) || routeRank(a)-routeRank(b))
       .slice(0,readingLimit).map((paper,i)=>({...paper,reading_rank:i+1}));
   }
   const reviewGuide={
@@ -69,7 +83,9 @@ const PriorArt = (() => {
     order:'先逐条阅读题名和可用摘要并打分，说明依据和缺失。按相关性、阅读价值降序，双同分保留原检索顺序。仅为固定前十写梗概。'
   };
   function scoringTemplate(report) {
-    return {version:1,query:report.query,guide:reviewGuide,papers:uniquePapers(report.retrieved).map(p=>({
+    const guide=report.reading_policy===publicationPolicy?{...reviewGuide,
+      order:'仅按题名和可得摘要填写相关性和阅读价值。程序在同一相关性档内按阅读价值加年份、期刊分排序，仅为最终前十写梗概。'}:reviewGuide;
+    return {version:1,query:report.query,guide,papers:uniquePapers(report.retrieved).map(p=>({
       url:p.url,title:p.title,abstract:p.abstract || '',doi:p.doi || null,
       coverage:p.coverage || '',relevance:null,reading_value:null,reason:''
     }))};
@@ -86,8 +102,12 @@ const PriorArt = (() => {
       const row=byURL.get(p.url);
       if(!row || !validScore(row.relevance) || !validScore(row.reading_value) || !nonempty(row.reason))
         throw Error('请为每篇论文的唯一原始 URL 填写两项 0–5 整数评分和理由。');
-      return {url:p.url,relevance:row.relevance,reading_value:row.reading_value,reason:row.reason.trim(),brief:row.brief};
-    }).sort((a,b)=>b.relevance-a.relevance || b.reading_value-a.reading_value);
+      const bonus=publicationBonus(p,report);
+      return {url:p.url,relevance:row.relevance,reading_value:row.reading_value,reason:row.reason.trim(),brief:row.brief,
+        ...(bonus?{bonus}:{})};
+    }).sort((a,b)=>b.relevance-a.relevance ||
+      Math.round(100*(b.reading_value+(b.bonus?.total || 0)))-Math.round(100*(a.reading_value+(a.bonus?.total || 0))) ||
+      b.reading_value-a.reading_value);
     for(const [i,row] of ranked.entries()){
       if(row.brief==null){delete row.brief;continue;}
       if(i>=readingLimit)throw Error('仅前十篇可以填写梗概，请清空其余论文的 brief。');
@@ -330,6 +350,6 @@ const PriorArt = (() => {
     }
     return lines;
   }
-  return {rank,rows,matchRows,abstractRelevance,readingQueue,scoringTemplate,scoredQueue,briefTemplate,applyBriefs,readingLimit,validHTTPS};
+  return {rank,rows,matchRows,abstractRelevance,readingQueue,scoringTemplate,scoredQueue,briefTemplate,applyBriefs,readingLimit,publicationPolicy,validHTTPS};
 })();
 if(typeof module!=='undefined' && module.exports) module.exports=PriorArt;

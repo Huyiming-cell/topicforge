@@ -61,6 +61,11 @@ const PubMedSearch = (() => {
       const pmid = get('PMID'), title = get('ArticleTitle');
       const journalNode=tags(entry,'Journal')[0]?.[2] || '';
       const journal=plain(tags(journalNode,'Title')[0]?.[2] || tags(journalNode,'ISOAbbreviation')[0]?.[2] || '');
+      const issueDate=tags(journalNode,'PubDate')[0]?.[2] || '';
+      const dates=[issueDate,...tags(tags(entry,'Article')[0]?.[2] || '','ArticleDate').map(m=>m[2]),
+        ...tags(entry,'PubMedPubDate').filter(m=>/PubStatus="(?:epublish|ppublish|aheadofprint)"/i.test(m[1])).map(m=>m[2])];
+      const years=dates.map(date=>plain(tags(date,'Year')[0]?.[2] || tags(date,'MedlineDate')[0]?.[2] || '').match(/^\d{4}\b/)?.[0])
+        .filter(Boolean).map(Number);
       if (!/^\d+$/.test(pmid) || !title) return [];
       // References can carry their own PMC IDs and DOIs after the article IDs.
       const ownData=tags(entry,'PubmedData')[0]?.[2]?.split(/<ReferenceList\b/i)[0] || '';
@@ -71,7 +76,7 @@ const PubMedSearch = (() => {
         return {locator:label?'Abstract / '+plain(label):'Abstract',text:plain(v)};
       });
       const abstract = sections.map(s=>s.text).join(' ');
-      return [{id:pmid,title,journal,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
+      return [{id:pmid,title,journal,publication_year:years.length?Math.min(...years):null,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
         pmcid:ids.pmc || null,abstract,abstract_sections:sections.flatMap(s=>s.text.split(/(?<=[.!?])\s+/).map(text=>({...s,text}))),
         is_review:tags(entry,'PublicationType').some(m=>/review|meta-analysis/i.test(plain(m[2]))),locator:'Abstract'}];
     });

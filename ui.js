@@ -116,6 +116,7 @@ function paperByline(paper) {
   const corr=paper.correspondence;
   const names=Array.isArray(corr?.names)?corr.names.filter(n=>typeof n==='string' && n.trim()):[];
   row.append(document.createTextNode('期刊：'+(paper.journal || '未提供')+' · 通讯作者：'+(names.join('、') || '未查到明确标注')));
+  if(Number.isInteger(paper.publication_year))row.append(' · '+paper.publication_year+' 年发表');
   if(names.length && PriorArt.validHTTPS(corr.url))row.append(' · ',paperLink(corr.source || '署名来源',corr.url));
   return row;
 }

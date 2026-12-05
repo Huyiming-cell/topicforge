@@ -58,10 +58,29 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
     const ordered=reviewed?.papers || report.reading_queue || [];
     writing.hidden=!reviewed;
     listing.replaceChildren();
-    listing.append(el('p',reviewed?'已导入全批评分。依次按相关性、阅读价值排序，两项同分保留原检索顺序。':
+    const publicationAware=report.reading_policy===PriorArt.publicationPolicy;
+    const rules=publicationAware && ordered.length?
+      ((reviewed?'已导入全批评分。':(modelRank?'AI 按题名与可得摘要给内容打分。':''))+
+       (reviewed || modelRank?'先比问题相关性（0–5）。同档按阅读价值（0–5）加年份分和期刊分排列。':
+        '检索初排依据问题词在题名与摘要中的覆盖率，罕见词权重较高。匹配度相同才比年份和期刊加分。')+
+       '以 '+report.ranking_year+' 年为准，当年和上一年加 1.2，早 2–3 年加 0.6，早 4–5 年加 0.3。期刊按 OpenAlex 两年平均被引数 × 0.025 加分，最高 0.25；缺失项加 0。'):null;
+    listing.append(el('p',rules || (reviewed?'已导入全批评分。依次按相关性、阅读价值排序，两项同分保留原检索顺序。':
       modelRank?'AI 根据题名和可得摘要，先看研究对象、比较条件和实际测量的结局是否对得上，再看论文能否改变你的设计或解释。两项各 0–5 分，先比相关性，再比阅读价值，双同分保留原检索顺序。阴性结果也能排在前面。期刊和作者不参与评分。':
       ordered.length?'检索初排依据问题中的词在题名与摘要中的覆盖率，较少见的词权重较高。同分时优先数据库排名靠前的论文。':
-      '此检索没有保存初排依据。导入本批完整评分后可查看前十篇。','guide'));
+      '此检索没有保存初排依据。导入本批完整评分后可查看前十篇。'),'guide'));
+    function scoreLine(row,paper){
+      const parts=[];
+      if(reviewed || modelRank)parts.push('相关性 '+row.relevance+'/5','阅读价值 '+row.reading_value+'/5');
+      if(row.bonus){
+        parts.push('年份 +'+row.bonus.recent+(paper.publication_year?'':'（未知）'),
+          '期刊 +'+row.bonus.venue+(Number.isFinite(paper.journal_mean_citedness)?'（两年平均被引 '+Number(paper.journal_mean_citedness.toFixed(2))+'）':'（指标缺失）'));
+      }
+      if(row.reason)parts.push(row.reason);
+      const line=el('p',parts.join(' · '),'meta');
+      if(row.bonus && /^https:\/\/openalex\.org\/S\d+$/.test(paper.journal_source || ''))
+        line.append(' · ',paperLink('核对期刊指标',paper.journal_source.replace('https://openalex.org/','https://api.openalex.org/sources/')+'?select=display_name,summary_stats'));
+      return line;
+    }
     if(reviewed?.audit)listing.append(el('p','评分文件自述来源 · '+reviewed.audit,'meta'));
     const progress=el('p',undefined,'reading-progress'), notice=el('div',undefined,'meta'), top=el('ol',undefined,'reading-top');
     const pending=[];
@@ -77,7 +96,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       if(!paper)continue;
       const item=el('li'), body=el('div'), text=el('p',undefined,'meta');
       item.append(paperLink(paper.title,paper.url),paperByline(paper));
-      if(reviewed || modelRank)item.append(el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+      if(reviewed || modelRank || row.bonus)item.append(scoreLine(row,paper));
       item.append(body);
       if(row.brief){
         showBrief(body,row.brief,paper,!reviewed);finished++;
@@ -114,7 +133,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       rest.append(el('summary','第 11 名起 · '+(allScores.length-PriorArt.readingLimit)+' 篇题录'));
       for(const row of allScores.slice(PriorArt.readingLimit)){
         const p=sources.get(row.url),li=el('li');
-        li.append(paperLink(p.title,p.url),paperByline(p),el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+        li.append(paperLink(p.title,p.url),paperByline(p),scoreLine(row,p));
         list.append(li);
       }
       rest.append(list);listing.append(rest);
@@ -218,10 +237,10 @@ function restoreReadingReport(snapshot){
   let top=[];
   if(r.reading_order==='scholar_model'){
     report.reading_scores=PriorArt.scoredQueue(report,r.reading_scores);
-    top=report.reading_scores.papers.slice(0,PriorArt.readingLimit).map(({url,relevance,reading_value,reason},i)=>({
-      url,relevance,reading_value,reason,reading_rank:i+1}));
+    top=report.reading_scores.papers.slice(0,PriorArt.readingLimit).map(({url,relevance,reading_value,reason,bonus},i)=>({
+      url,relevance,reading_value,reason,bonus,reading_rank:i+1}));
   }else if(Array.isArray(r.reading_queue)){
-    top=PriorArt.readingQueue(report.retrieved,report.query).map(({url,reading_rank,reading_score})=>({url,reading_rank,reading_score}));
+    top=PriorArt.readingQueue(report.retrieved,report.query,report).map(({url,reading_rank,reading_score,bonus})=>({url,reading_rank,reading_score,bonus}));
   }
   report.reading_queue=top.map(entry=>{
     const previous=saved.get(entry.url),paper=original.get(entry.url);

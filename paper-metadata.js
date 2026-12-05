@@ -50,10 +50,11 @@ const PaperMetadata = (() => {
 
   // These supplementary queries contain public DOIs only. Exact matching keeps
   // records bound to the right paper when the API omits or reorders results.
-  async function supplement(papers,fetcher=fetch) {
+  async function supplement(papers,fetcher=fetch,{ranking=false}={}) {
     const byDOI=new Map();
+    const byJournal=new Map();
     for(const p of papers) {
-      if(p.correspondence?.names?.length || typeof p.doi!=='string')continue;
+      if((!ranking && p.correspondence?.names?.length) || typeof p.doi!=='string')continue;
       const id=p.doi.trim().toLowerCase();
       if(!/^10\.\d{4,9}\/[^|\s,]{1,220}$/.test(id))continue;
       if(!byDOI.has(id))byDOI.set(id,[]);
@@ -62,7 +63,7 @@ const PaperMetadata = (() => {
     const keys=[...byDOI.keys()];
     for(let start=0;start<keys.length;start+=25){
       const group=keys.slice(start,start+25);
-      const q=new URLSearchParams({filter:'doi:'+group.join('|'),select:'id,doi,primary_location,authorships,corresponding_author_ids',per_page:String(group.length)});
+      const q=new URLSearchParams({filter:'doi:'+group.join('|'),select:'id,doi,publication_year,primary_location,authorships,corresponding_author_ids',per_page:String(group.length)});
       try{
         const res=await fetcher('https://api.openalex.org/works?'+q,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000)});
         if(!res.ok)continue;
@@ -77,9 +78,32 @@ const PaperMetadata = (() => {
           for(const p of byDOI.get(id)){
             if(!p.journal && source?.type==='journal')p.journal=source.display_name;
             if(names.length && !p.correspondence)p.correspondence={names,source:'OpenAlex 标注',url:work.id};
+            if(!ranking)continue;
+            if(!p.publication_year && Number.isInteger(work.publication_year))p.publication_year=work.publication_year;
+            if(source?.type==='journal' && /^https:\/\/openalex\.org\/S\d+$/.test(source.id)){
+              if(!byJournal.has(source.id))byJournal.set(source.id,[]);
+              byJournal.get(source.id).push(p);
+            }
           }
         }
       }catch{/* Author metadata is optional. An unavailable index must not cancel a search. */}
+    }
+    const journals=[...byJournal.keys()];
+    for(let i=0;i<journals.length;i+=25){
+      const group=journals.slice(i,i+25);
+      const q=new URLSearchParams({filter:'openalex:'+group.map(id=>id.split('/').pop()).join('|'),select:'id,summary_stats',per_page:String(group.length)});
+      try{
+        const res=await fetcher('https://api.openalex.org/sources?'+q,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000)});
+        if(!res.ok)continue;
+        for(const source of (await res.json()).results || []){
+          const metric=source.summary_stats?.['2yr_mean_citedness'];
+          if(!group.includes(source.id) || !Number.isFinite(metric) || metric<0)continue;
+          for(const p of byJournal.get(source.id)){
+            p.journal_source=source.id;
+            p.journal_mean_citedness=metric;
+          }
+        }
+      }catch{/* A missing journal indicator leaves the journal bonus at zero. */}
     }
   }
   return {jats,supplement};

@@ -35,3 +35,20 @@ test('supplement matches DOI, preserves primary attributions and leaves unspecif
   assert.equal(rows[2].correspondence.source,'论文署名');
   await supplement(rows,async()=>{throw Error('offline');});
 });
+
+test('ranking binds a finite citation metric to the matching journal even when an author is already known',async()=>{
+  const sid='https://openalex.org/S21';
+  const rows=[{...paper,publication_year:2021,...jats(xml,paper)},{doi:'10.1234/no-metric'}];
+  const fetcher=async url=>{
+    if(new URL(url).pathname==='/sources')return Response.json({results:[
+      {id:'https://openalex.org/S22',summary_stats:{'2yr_mean_citedness':null}},
+      {id:'https://openalex.org/S99',summary_stats:{'2yr_mean_citedness':500}},
+      {id:sid,summary_stats:{'2yr_mean_citedness':4.42}}]});
+    return Response.json({results:rows.map((p,i)=>({id:'https://openalex.org/W'+i,doi:p.doi,publication_year:2024,
+      primary_location:{source:{id:i?'https://openalex.org/S22':sid,type:'journal'}}}))});
+  };
+  await supplement(rows,fetcher,{ranking:true});
+  assert.equal(rows[0].journal_mean_citedness,4.42);assert.equal(rows[0].journal_source,sid);
+  assert.equal(rows[0].publication_year,2021);assert.equal(rows[0].correspondence.source,'论文署名');
+  assert.equal(rows[1].publication_year,2024);assert.equal(rows[1].journal_mean_citedness,undefined);
+});

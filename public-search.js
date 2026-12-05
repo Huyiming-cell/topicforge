@@ -12,6 +12,7 @@ async function lookup(query,timeoutMs=30000,pageSize=6){
   const articles=data.resultList.result.filter(r=>r.abstractText&&r.title&&r.id&&r.source).map((r,i)=>({
     id:'P'+(i+1),title:strip(r.title),url:'https://europepmc.org/article/'+encodeURIComponent(r.source)+'/'+encodeURIComponent(r.id),
     doi:r.doi || null,pmcid:r.pmcid || null,journal:strip(r.journalInfo?.journal?.title || r.journalTitle || r.journalInfo?.journal?.medlineAbbreviation),
+    publication_year:Number(String(r.firstPublicationDate || r.pubYear || '').match(/^\d{4}\b/)?.[0]) || null,
     is_review:!!r.pubTypeList?.pubType?.some(t=>/review|meta-analysis/i.test(t)) || /systematic review|meta-analysis|[-–:]\s*a review\b/i.test(r.title),
     abstract:strip(r.abstractText).slice(0,4200),abstract_sections:abstractSections(r.abstractText,strip),
     level:'数据库摘要（最长 4200 字符）',locator:'Abstract'}));
@@ -122,13 +123,22 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
       return res.json();
     };
   }
+  const fetchedAt=corpus.fetched_at || new Date().toISOString();
+  const ranking={reading_policy:prior.publicationPolicy,ranking_year:new Date(fetchedAt).getUTCFullYear()};
+  const context={query,retrieved:corpus.articles,...ranking};
+  const metadataReady=metadata.supplement(corpus.articles,fetch,{ranking:true});
   let readingScores=null,scoreWarning='';
   if(rankPapers && corpus.articles.length) {
     const batch=prior.scoringTemplate({query,retrieved:corpus.articles}).papers.map(({url,title,abstract})=>({url,title,abstract}));
-    try{readingScores=prior.scoredQueue({query,retrieved:corpus.articles},await rankPapers(query,batch));}
+    try{
+      const packet=await rankPapers(query,batch);
+      await metadataReady;
+      readingScores=prior.scoredQueue(context,packet);
+    }
     catch{scoreWarning='本次模型评分未完成，前十按检索词匹配度初排。';}
   }
-  const readingOrder=readingScores?.papers.slice(0,prior.readingLimit) || prior.readingQueue(corpus.articles,query);
+  await metadataReady;
+  const readingOrder=readingScores?.papers.slice(0,prior.readingLimit) || prior.readingQueue(corpus.articles,query,context);
   const selected=new Set(readingOrder.map(row=>row.url));
 
   async function addBody(article) {
@@ -166,9 +176,9 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   for(let i=0;i<eligible.length;i+=3){
     await Promise.all(eligible.slice(i,i+3).map(async j=>{ articles[j]=await addBody(articles[j]); }));
   }
-  await metadata.supplement(articles);
   const scope=fromPubMed?'PubMed 相关性检索，每式最多 12 条，交错合并去重':'Europe PMC 排序靠前的最多 24 条有摘要记录';
-  const report=prior.rank({...card,groups,refs:[]},articles,{query,fetched_at:corpus.fetched_at,scope});
+  const report=prior.rank({...card,groups,refs:[]},articles,{query,fetched_at:fetchedAt,scope});
+  Object.assign(report,ranking);
   if(!groups && report.matches.length)report.status='主题线索，尚未核对两组';
   report.search_url=corpus.request;
   report.provider=corpus.provider;
@@ -176,6 +186,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   if(corpus.warning || scoreWarning)report.warning=[corpus.warning,scoreWarning].filter(Boolean).join(' ');
   report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
     journal:a.journal || '',correspondence:a.correspondence || null,
+    publication_year:a.publication_year || null,journal_source:a.journal_source || null,journal_mean_citedness:a.journal_mean_citedness ?? null,
     abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
     figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
       label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)
@@ -184,7 +195,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   report.reading_order=readingScores?'scholar_model':'term_coverage';
   const byURL=new Map(articles.map(a=>[a.url,a]));
   report.reading_queue=readingOrder.map((p,i)=>({
-    url:p.url,reading_rank:i+1,...(readingScores?{relevance:p.relevance,reading_value:p.reading_value,reason:p.reason}:{reading_score:p.reading_score}),
+    url:p.url,reading_rank:i+1,bonus:p.bonus,...(readingScores?{relevance:p.relevance,reading_value:p.reading_value,reason:p.reason}:{reading_score:p.reading_score}),
     packet:writer.makePacket(byURL.get(p.url),query)
   }));
   return report;

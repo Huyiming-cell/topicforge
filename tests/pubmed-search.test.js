@@ -5,6 +5,16 @@ const assert=require('node:assert/strict');
 const {findPriorArt}=require('../public-search.js');
 const {routes}=require('../pubmed-search.js');
 
+test('publication year uses the earliest published version, including date ranges, and ignores indexing dates',()=>{
+  const {records}=require('../pubmed-search.js');
+  const entry=dates=>'<PubmedArticle><MedlineCitation><PMID>1</PMID><Article><ArticleTitle>Example</ArticleTitle>'+dates+
+    '</Article></MedlineCitation><PubmedData><History><PubMedPubDate PubStatus="received"><Year>2010</Year></PubMedPubDate></History></PubmedData></PubmedArticle>';
+  const issue=date=>'<Journal><JournalIssue><PubDate>'+date+'</PubDate></JournalIssue></Journal>';
+  assert.equal(records(entry(issue('<Year>2026</Year>')+'<ArticleDate DateType="Electronic"><Year>2025</Year></ArticleDate>'))[0].publication_year,2025);
+  assert.equal(records(entry(issue('<MedlineDate>2021-2022 Winter</MedlineDate>')))[0].publication_year,2021);
+  assert.equal(records(entry(''))[0].publication_year,null);
+});
+
 test('a public question generates bounded general routes; explicit Boolean terms retain their meaning',()=>{
   const query='Does a remote sensor measure RMS noise in cold air?';
   const searches=routes(query);
