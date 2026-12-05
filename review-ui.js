@@ -225,7 +225,7 @@ const ReviewPanel=(()=>{
       const row=el('li'),d=ledger.decisions[item.id];
       const label=d?{include:'纳入',exclude:'排除',pending:'待处理'}[EvidenceReview.disposition(d)]:'待筛';
       row.append(button(item.title,()=>{activeId=item.id;recordDraft=null;render();$('studyEditor')?.scrollIntoView({block:'nearest'});}),
-        el('span',label,'study-status'));list.append(row);
+        el('span',label,'study-status'),paperByline(item));list.append(row);
     }
     area.append(list);
     if(records.length>pageSize){
@@ -243,7 +243,7 @@ const ReviewPanel=(()=>{
     const editor=el('div',undefined,'study-editor');editor.id='studyEditor';
     const link=el('a','打开来源');
     link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-    editor.append(el('h4',item.title),link,el('p',item.id+' · '+(item.date||'日期待核对'),'meta'),
+    editor.append(el('h4',item.title),paperByline(item),link,el('p',item.id+' · '+(item.date||'日期待核对'),'meta'),
       el('p',item.abstract||'本条无摘要，请核对原文。'));
     const automation=ledger.reader?.[item.id];
     if(typeof automation?.message==='string')editor.append(el('p','批量筛读记录 · '+automation.message,'guide'));

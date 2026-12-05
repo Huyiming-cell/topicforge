@@ -59,7 +59,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
     writing.hidden=!reviewed;
     listing.replaceChildren();
     listing.append(el('p',reviewed?'已导入全批评分。依次按相关性、阅读价值排序，两项同分保留原检索顺序。':
-      modelRank?'AI 按本问题给整批题录和可得摘要评分。优先按相关性、其次按阅读价值排序，两项同分保留原检索顺序。':
+      modelRank?'AI 根据题名和可得摘要，先看研究对象、比较条件和实际测量的结局是否对得上，再看论文能否改变你的设计或解释。两项各 0–5 分，先比相关性，再比阅读价值，双同分保留原检索顺序。阴性结果也能排在前面。期刊和作者不参与评分。':
       ordered.length?'检索初排依据问题中的词在题名与摘要中的覆盖率，较少见的词权重较高。同分时优先数据库排名靠前的论文。':
       '此检索没有保存初排依据。导入本批完整评分后可查看前十篇。','guide'));
     if(reviewed?.audit)listing.append(el('p','评分文件自述来源 · '+reviewed.audit,'meta'));
@@ -76,7 +76,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       const paper=sources.get(row.url);
       if(!paper)continue;
       const item=el('li'), body=el('div'), text=el('p',undefined,'meta');
-      item.append(paperLink(paper.title,paper.url));
+      item.append(paperLink(paper.title,paper.url),paperByline(paper));
       if(reviewed || modelRank)item.append(el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
       item.append(body);
       if(row.brief){
@@ -114,7 +114,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       rest.append(el('summary','第 11 名起 · '+(allScores.length-PriorArt.readingLimit)+' 篇题录'));
       for(const row of allScores.slice(PriorArt.readingLimit)){
         const p=sources.get(row.url),li=el('li');
-        li.append(paperLink(p.title,p.url),el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+        li.append(paperLink(p.title,p.url),paperByline(p),el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
         list.append(li);
       }
       rest.append(list);listing.append(rest);
@@ -122,7 +122,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       const all=el('details'),list=el('ol');
       all.append(el('summary','全部 '+report.retrieved.length+' 篇题录 · 原检索顺序'));
       for(const paper of report.retrieved){
-        const li=el('li');li.append(paperLink(paper.title,paper.url));list.append(li);
+        const li=el('li');li.append(paperLink(paper.title,paper.url),paperByline(paper));list.append(li);
       }
       all.append(list);listing.append(all);
     }

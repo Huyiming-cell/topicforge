@@ -44,11 +44,11 @@ test('all Europe PMC rows survive including title-only records and the next page
 
 test('Crossref returns source date precision, full abstract and DOI URL, ignores cursor for short final pages', async () => {
   const item = {DOI:'10.1234/Ab#1', title:['A &amp; B'], abstract:'<jats:p>Example</jats:p>',
-    published:{'date-parts':[[2024,3]]}};
+    type:'journal-article','container-title':['Example Journal'],published:{'date-parts':[[2024,3]]}};
   const result = await page({...route, source:'Crossref'}, window, async () =>
     response({status:'ok', message:{'total-results':1, 'next-cursor':'opaque', items:[item]}}));
   assert.deepEqual(result.records, [{id:'doi:10.1234/ab#1', title:'A & B', url:'https://doi.org/10.1234/ab%231',
-    doi:'10.1234/ab#1', pmid:'', abstract:'Example', date:'2024-03'}]);
+    doi:'10.1234/ab#1', pmid:'', abstract:'Example', date:'2024-03', journal:'Example Journal'}]);
   assert.equal(result.next, null);
 });
 

@@ -11,7 +11,7 @@ async function lookup(query,timeoutMs=30000,pageSize=6){
   const strip=s=>String(s||'').replace(/<\/?(?:p|h[1-6]|br)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
   const articles=data.resultList.result.filter(r=>r.abstractText&&r.title&&r.id&&r.source).map((r,i)=>({
     id:'P'+(i+1),title:strip(r.title),url:'https://europepmc.org/article/'+encodeURIComponent(r.source)+'/'+encodeURIComponent(r.id),
-    doi:r.doi || null,pmcid:r.pmcid || null,
+    doi:r.doi || null,pmcid:r.pmcid || null,journal:strip(r.journalInfo?.journal?.title || r.journalTitle || r.journalInfo?.journal?.medlineAbbreviation),
     is_review:!!r.pubTypeList?.pubType?.some(t=>/review|meta-analysis/i.test(t)) || /systematic review|meta-analysis|[-–:]\s*a review\b/i.test(r.title),
     abstract:strip(r.abstractText).slice(0,4200),abstract_sections:abstractSections(r.abstractText,strip),
     level:'数据库摘要（最长 4200 字符）',locator:'Abstract'}));
@@ -113,6 +113,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   } else if(!corpus) corpus=await lookup(query,30000,24);
   const fromPubMed=corpus.provider==='PubMed';
   const writer=typeof module!=='undefined' && module.exports?require('./auto-briefs.js'):AutoBriefs;
+  const metadata=typeof module!=='undefined' && module.exports?require('./paper-metadata.js'):PaperMetadata;
   if(!rankPapers && typeof location!=='undefined' && /^https?:$/.test(location.protocol)) {
     rankPapers=async (q,papers)=>{
       const res=await fetch('/api/rank',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -145,6 +146,8 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
         if(xml.length>4000000)continue;
         const identity=matchesFrontMatter(xml,article);
         if(identity===false || (fromPubMed && identity!==true))continue;
+        const verified=metadata.jats(xml,article);
+        Object.assign(article,verified);
         const passages=bodyPassages(xml), displays=displayItems(xml);
         if(passages.length || displays.length)return {...article,passages,displays,
           full_text_status:'已检索'+(read===ncbiText?' PMC':' Europe PMC')+' 开放原文'};
@@ -163,6 +166,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   for(let i=0;i<eligible.length;i+=3){
     await Promise.all(eligible.slice(i,i+3).map(async j=>{ articles[j]=await addBody(articles[j]); }));
   }
+  await metadata.supplement(articles);
   const scope=fromPubMed?'PubMed 相关性检索，每式最多 12 条，交错合并去重':'Europe PMC 排序靠前的最多 24 条有摘要记录';
   const report=prior.rank({...card,groups,refs:[]},articles,{query,fetched_at:corpus.fetched_at,scope});
   if(!groups && report.matches.length)report.status='主题线索，尚未核对两组';
@@ -171,6 +175,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   if(corpus.searches)report.searches=corpus.searches;
   if(corpus.warning || scoreWarning)report.warning=[corpus.warning,scoreWarning].filter(Boolean).join(' ');
   report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
+    journal:a.journal || '',correspondence:a.correspondence || null,
     abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
     figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
       label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)

@@ -59,6 +59,8 @@ const PubMedSearch = (() => {
     return tags(xml,'PubmedArticle').flatMap(([, ,entry]) => {
       const get = name => plain(tags(entry,name)[0]?.[2] || '');
       const pmid = get('PMID'), title = get('ArticleTitle');
+      const journalNode=tags(entry,'Journal')[0]?.[2] || '';
+      const journal=plain(tags(journalNode,'Title')[0]?.[2] || tags(journalNode,'ISOAbbreviation')[0]?.[2] || '');
       if (!/^\d+$/.test(pmid) || !title) return [];
       // References can carry their own PMC IDs and DOIs after the article IDs.
       const ownData=tags(entry,'PubmedData')[0]?.[2]?.split(/<ReferenceList\b/i)[0] || '';
@@ -69,7 +71,7 @@ const PubMedSearch = (() => {
         return {locator:label?'Abstract / '+plain(label):'Abstract',text:plain(v)};
       });
       const abstract = sections.map(s=>s.text).join(' ');
-      return [{id:pmid,title,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
+      return [{id:pmid,title,journal,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
         pmcid:ids.pmc || null,abstract,abstract_sections:sections.flatMap(s=>s.text.split(/(?<=[.!?])\s+/).map(text=>({...s,text}))),
         is_review:tags(entry,'PublicationType').some(m=>/review|meta-analysis/i.test(plain(m[2]))),locator:'Abstract'}];
     });
@@ -109,9 +111,9 @@ const PubMedSearch = (() => {
   async function fullText(pmcid) {
     const response=await request(url('efetch',{db:'pmc',id:pmcid.slice(3),retmode:'xml'}));
     const xml=await response.text();
-    if(!/<body[\s>]/i.test(xml) || xml.length>4000000)throw Error('PMC 正文不可用');
+    if(!/<(?:body|front)[\s>]/i.test(xml) || xml.length>4000000)throw Error('PMC 论文数据不可用');
     return xml;
   }
-  return {search,fullText,routes};
+  return {search,fullText,routes,records};
 })();
 if(typeof module!=='undefined' && module.exports)module.exports=PubMedSearch;

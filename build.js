@@ -7,6 +7,7 @@ const assets={CORE:['comparison-screen.js','prior-art.js','core.js','review-sear
   FIELD:pack(JSON.parse(read('data/synthetic-field-review.json'))),
   CLASSIFICATION:pack(JSON.parse(read('data/synthetic-classification-review.json'))),
   CASES:pack(['air','steps'].map(n=>JSON.parse(read('examples/'+n+'.json'))))};
+assets.CORE=read('paper-metadata.js')+'\n'+assets.CORE;
 assets.STYLE=read('workbench.css');
 assets.UI=read('auto-briefs.js')+'\n'+read('reading-ui.js')+'\n'+assets.UI;
 html=html.replace(/\/\*(CORE|UI|LIB|CASES|FIELD|CLASSIFICATION|STYLE)\*\//g,(_,k)=>assets[k]);

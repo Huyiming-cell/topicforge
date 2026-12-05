@@ -239,7 +239,7 @@ const EvidenceReview = (() => {
       if (result.doi && row.doi) check(result.doi.toLowerCase() === row.doi.toLowerCase(), '同一标识关联多个 DOI，请复核数据库题录后重新检索');
       if (result.pmid && row.pmid) check(result.pmid === row.pmid, '同一标识关联多个 PMID，请复核数据库题录后重新检索');
       if (result.pmcid && row.pmcid) check(result.pmcid === row.pmcid, '同一标识关联多个 PMCID，请复核数据库题录后重新检索');
-      for (const field of ['doi','pmid','pmcid','abstract','date','firstAuthor']) if (!result[field] && row[field]) result[field] = row[field];
+      for (const field of ['doi','pmid','pmcid','abstract','date','firstAuthor','journal','correspondence']) if (!result[field] && row[field]) result[field] = row[field];
       result.sources.push({source:route.source, query:route.query, id:row.id, url:row.url});
       grouped.set(group, result);
     }

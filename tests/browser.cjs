@@ -12,10 +12,10 @@ async function questionSearch(browser) {
       if(u.pathname.endsWith('esearch.fcgi')){
         await route.fulfill({json:{esearchresult:{count:'2',idlist:['42','43']}}});return;
       }
-      const entry='<PubmedArticle><MedlineCitation><PMID>42</PMID><Article><ArticleTitle>Sensor noise</ArticleTitle>'+
+      const entry='<PubmedArticle><MedlineCitation><PMID>42</PMID><Article><Journal><Title>Sensor Research</Title></Journal><ArticleTitle>Sensor noise</ArticleTitle>'+
         '<Abstract><AbstractText>RMS sensor noise changes with temperature.</AbstractText></Abstract></Article></MedlineCitation>'+
         '<PubmedData><ArticleIdList><ArticleId IdType="pmc">PMC42</ArticleId></ArticleIdList></PubmedData></PubmedArticle>';
-      const article='<article><front><article-meta><article-id pub-id-type="pmcid">PMC42</article-id></article-meta></front>'+
+      const article='<article><front><article-meta><article-id pub-id-type="pmcid">PMC42</article-id><contrib-group><contrib contrib-type="author" corresp="yes"><name><surname>Gao</surname><given-names>Li</given-names></name></contrib></contrib-group></article-meta></front>'+
         '<body><sec><title>Results</title><p>We measured RMS sensor noise (Fig. 2b).</p></sec>'+
         '<fig id="f2"><label>Fig. 2</label><caption><p>b) RMS noise at each temperature.</p></caption></fig></body></article>';
       await route.fulfill({contentType:'application/xml',body:u.searchParams.get('db')==='pubmed'?entry+
@@ -32,6 +32,7 @@ async function questionSearch(browser) {
     assert.equal(await box.locator('.paper-hit').getByRole('link',{name:'Sensor noise',exact:true}).getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/42/');
     await box.getByText(/当前打开的是静态文件/).waitFor();
     assert.equal(await box.locator('.reading-top > li').count(),2);
+    assert.match(await box.locator('.reading-top > li').first().innerText(),/期刊：Sensor Research · 通讯作者：Li Gao/);
     assert(await box.locator('.reading-excerpts blockquote').first().isVisible());
     assert(!(await box.innerText()).includes('PubMed 检索式'));
     assert(await box.getByRole('link',{name:'查看图 2',exact:true}).isVisible());
@@ -160,6 +161,7 @@ async function reviewedCase(browser){
   page.on('pageerror',error=>errors.push(String(error)));
   page.on('request',r=>{if(/^https?:/.test(r.url()))urls.push(r.url());});
   const title='Matched OCR study',doi='10.1000/ocr-test',date='2025-04-17';
+  await page.route('https://api.openalex.org/**',route=>route.fulfill({json:{results:[]}}));
   await page.route('https://www.ebi.ac.uk/**',route=>route.fulfill({json:{
     hitCount:1,resultList:{result:[{id:'12345',source:'MED',doi,title,firstPublicationDate:date}]}
   }}));
@@ -205,7 +207,8 @@ async function reviewedCase(browser){
   await waitStatus('已恢复调研进度');
   await click('检索所有分页');
   await page.getByText('登记范围的分页已取完，请逐条筛读。',{exact:true}).waitFor();
-  assert.equal(urls.length,2);
+  assert.equal(urls.filter(url=>!url.startsWith('https://api.openalex.org/')).length,2);
+  assert.equal(urls.filter(url=>url.startsWith('https://api.openalex.org/')).length,2);
   assert.equal(await page.locator('.study-list li').count(),1);
   assert(urls.every(url=>!decodeURIComponent(url).includes('书架')));
   await click(title);
@@ -261,7 +264,7 @@ async function reviewedCase(browser){
   assert.equal(expanded.routes.length,3);
   assert.deepEqual(expanded.routes.slice(0,2),previous.routes);
   assert.deepEqual(expanded.decisions,previous.decisions);
-  assert.equal(urls.length,2);
+  assert.equal(urls.length,4);
   let release;
   const held=new Promise(resolve=>{release=resolve;});
   await page.route('https://www.ebi.ac.uk/**',async route=>{

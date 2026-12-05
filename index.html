@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://www.ebi.ac.uk https://api.crossref.org https://eutils.ncbi.nlm.nih.gov; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://www.ebi.ac.uk https://api.crossref.org https://eutils.ncbi.nlm.nih.gov https://api.openalex.org; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#101419">
   <title>TopicForge · 课题工作台</title>
   <style>:root {
@@ -276,6 +276,94 @@ label.check-label input[type=checkbox] { width: auto; display: inline-block; }
   </main>
   <footer class="wrap">示例中的实验室条件为虚构输入。文献观察与程序提出的假设分别列出。</footer>
   <script>'use strict';
+
+// Authorship order and the presence of an email do not identify a corresponding author.
+const PaperMetadata = (() => {
+  function text(xml='') {
+    return xml.replace(/<[^>]+>/g,'').replace(/&(amp|lt|gt|quot|apos|nbsp);/g,
+      (_,k)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '})[k])
+      .replace(/&#(x[\da-f]+|\d+);/gi,(_,n)=>{
+        const cp=n[0].toLowerCase()==='x'?parseInt(n.slice(1),16):Number(n);
+        return cp<=0x10ffff?String.fromCodePoint(cp):'';
+      }).replace(/\s+/g,' ').trim();
+  }
+  function attr(tag,key) {
+    return new RegExp('\\s'+key+'\\s*=\\s*(["\'])([\\s\\S]*?)\\1','i').exec(tag)?.[2] || '';
+  }
+  function jats(xml, paper) {
+    const front=/<front(?=[\s>])[^>]*>([\s\S]*?)<\/front>/i.exec(xml)?.[1] || '';
+    const journal=text(/<journal-title(?=[\s>])[^>]*>([\s\S]*?)<\/journal-title>/i.exec(front)?.[1]);
+    const meta=/<article-meta(?=[\s>])[^>]*>([\s\S]*?)<\/article-meta>/i.exec(front)?.[1] || '';
+    // Require an identifier of the primary paper before attaching these bylines.
+    const checks=[];
+    for(const [,tag,value] of meta.matchAll(/<article-id(?=[\s>])([^>]*)>([^<>]+)<\/article-id>/gi)) {
+      const type=attr(tag,'pub-id-type');
+      if(['pmc','pmcid'].includes(type) && paper.pmcid)checks.push(text(value).replace(/^PMC/i,'')===paper.pmcid.slice(3));
+      if(type==='doi' && paper.doi)checks.push(text(value).toLowerCase()===paper.doi.toLowerCase());
+    }
+    if(!checks.length || !checks.every(Boolean))return {};
+    const ids=new Set();
+    const notes=/<author-notes(?=[\s>])[^>]*>([\s\S]*?)<\/author-notes>/i.exec(meta)?.[1] || '';
+    for(const [,kind,tag,note] of notes.matchAll(/<(corresp|fn)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1>/gi)){
+      if(kind==='corresp' || attr(tag,'fn-type')==='corresp' || /^\W*correspond(?:ing author|ence (?:should be |to\b))/i.test(text(note)))
+        if(attr(tag,'id'))ids.add(attr(tag,'id'));
+    }
+    const names=new Set();
+    for(const [,tag,body] of meta.matchAll(/<contrib(?=[\s>])([^>]*)>([\s\S]*?)<\/contrib>/gi)){
+      const type=attr(tag,'contrib-type');
+      if(type && type!=='author')continue;
+      const marked=attr(tag,'corresp')==='yes' || [...body.matchAll(/<xref(?=[\s>])([^>]*)>/gi)].some(([,x])=>
+        attr(x,'ref-type')==='corresp' || attr(x,'rid').split(/\s+/).some(id=>ids.has(id)));
+      if(!marked)continue;
+      const name=/<(?:name|string-name)(?=[\s>])([^>]*)>([\s\S]*?)<\/(?:name|string-name)>/i.exec(body);
+      const given=text(/<given-names(?=[\s>])[^>]*>([\s\S]*?)<\/given-names>/i.exec(name?.[2] || '')?.[1]);
+      const surname=text(/<surname(?=[\s>])[^>]*>([\s\S]*?)<\/surname>/i.exec(name?.[2] || '')?.[1]);
+      const display=(attr(name?.[1] || '','name-style')==='eastern'?[surname,given]:[given,surname]).filter(Boolean).join(' ')
+        || text(name?.[2]) || text(/<collab(?=[\s>])[^>]*>([\s\S]*?)<\/collab>/i.exec(body)?.[1]);
+      if(display)names.add(display);
+    }
+    return {...(journal?{journal}:{}),...(names.size?{correspondence:{names:[...names],source:'论文署名',url:paper.pmcid?'https://pmc.ncbi.nlm.nih.gov/articles/'+paper.pmcid+'/':paper.url}}:{})};
+  }
+
+  // These supplementary queries contain public DOIs only. Exact matching keeps
+  // records bound to the right paper when the API omits or reorders results.
+  async function supplement(papers,fetcher=fetch) {
+    const byDOI=new Map();
+    for(const p of papers) {
+      if(p.correspondence?.names?.length || typeof p.doi!=='string')continue;
+      const id=p.doi.trim().toLowerCase();
+      if(!/^10\.\d{4,9}\/[^|\s,]{1,220}$/.test(id))continue;
+      if(!byDOI.has(id))byDOI.set(id,[]);
+      byDOI.get(id).push(p);
+    }
+    const keys=[...byDOI.keys()];
+    for(let start=0;start<keys.length;start+=25){
+      const group=keys.slice(start,start+25);
+      const q=new URLSearchParams({filter:'doi:'+group.join('|'),select:'id,doi,primary_location,authorships,corresponding_author_ids',per_page:String(group.length)});
+      try{
+        const res=await fetcher('https://api.openalex.org/works?'+q,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000)});
+        if(!res.ok)continue;
+        const data=await res.json();
+        for(const work of Array.isArray(data.results)?data.results:[]){
+          const id=String(work?.doi || '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,'').toLowerCase();
+          if(!group.includes(id) || !/^https:\/\/openalex\.org\/W\d+$/.test(work.id))continue;
+          const source=work.primary_location?.source;
+          const corrIDs=new Set(work.corresponding_author_ids || []);
+          const names=[...new Set((work.authorships || []).filter(a=>a.is_corresponding===true || corrIDs.has(a.author?.id))
+            .map(a=>a.raw_author_name || a.author?.display_name).filter(n=>typeof n==='string' && n.trim()))];
+          for(const p of byDOI.get(id)){
+            if(!p.journal && source?.type==='journal')p.journal=source.display_name;
+            if(names.length && !p.correspondence)p.correspondence={names,source:'OpenAlex 标注',url:work.id};
+          }
+        }
+      }catch{/* Author metadata is optional. An unavailable index must not cancel a search. */}
+    }
+  }
+  return {jats,supplement};
+})();
+if(typeof module!=='undefined' && module.exports)module.exports=PaperMetadata;
+
+'use strict';
 
 // Match the locally specified contrast against the authors' own study description.
 const ComparisonScreen = (() => {
@@ -1009,6 +1097,7 @@ const ReviewSearch = (() => {
     return {
       ...(firstAuthor ? {firstAuthor} : {}),
       id: item.source + ':' + item.id,
+      journal:plain(item.journalInfo?.journal?.title || item.journalTitle || item.journalInfo?.journal?.medlineAbbreviation),
       title: plain(item.title) || '题名缺失（' + item.source + ' ' + item.id + '）',
       url: 'https://europepmc.org/article/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.id),
       doi: plain(item.doi).toLowerCase(), pmid: plain(item.pmid) || (item.source === 'MED' ? item.id : ''),
@@ -1027,12 +1116,13 @@ const ReviewSearch = (() => {
     return {
       ...(firstAuthor ? {firstAuthor} : {}),
       id: 'doi:' + doi, title: plain(item.title?.[0]) || '题名缺失（' + doi + '）',
+      journal:item.type==='journal-article'?plain(item['container-title']?.[0]):'',
       url: 'https://doi.org/' + doi.split('/').map(encodeURIComponent).join('/'),
       doi, pmid: '', abstract: plain(item.abstract), date
     };
   }
 
-  async function page(route, window, fetcher = fetch) {
+  async function page(route, window, fetcher = fetch, {bylines=true}={}) {
     const request = requestURL(route, window);
     const response = await fetcher(request, {credentials:'omit', referrerPolicy:'no-referrer',
       redirect:'error', signal:AbortSignal.timeout(45000)});
@@ -1052,6 +1142,8 @@ const ReviewSearch = (() => {
     if (!route.cursor && records.length < total && (records.length < pageSize || !cursor))
       throw Error(route.source + ' 首次返回的记录少于总数且缺少完整分页，本次路径未完成');
     const next = records.length === pageSize && records.length < total ? cursor || null : null;
+    const metadata=typeof module!=='undefined' && module.exports?require('./paper-metadata.js'):PaperMetadata;
+    if(bylines)await metadata.supplement(records,fetcher);
     return {records, total, next, request, retrievedAt:new Date().toISOString()};
   }
   return {page, requestURL};
@@ -1299,7 +1391,7 @@ const EvidenceReview = (() => {
       if (result.doi && row.doi) check(result.doi.toLowerCase() === row.doi.toLowerCase(), '同一标识关联多个 DOI，请复核数据库题录后重新检索');
       if (result.pmid && row.pmid) check(result.pmid === row.pmid, '同一标识关联多个 PMID，请复核数据库题录后重新检索');
       if (result.pmcid && row.pmcid) check(result.pmcid === row.pmcid, '同一标识关联多个 PMCID，请复核数据库题录后重新检索');
-      for (const field of ['doi','pmid','pmcid','abstract','date','firstAuthor']) if (!result[field] && row[field]) result[field] = row[field];
+      for (const field of ['doi','pmid','pmcid','abstract','date','firstAuthor','journal','correspondence']) if (!result[field] && row[field]) result[field] = row[field];
       result.sources.push({source:route.source, query:route.query, id:row.id, url:row.url});
       grouped.set(group, result);
     }
@@ -2082,7 +2174,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
     writing.hidden=!reviewed;
     listing.replaceChildren();
     listing.append(el('p',reviewed?'已导入全批评分。依次按相关性、阅读价值排序，两项同分保留原检索顺序。':
-      modelRank?'AI 按本问题给整批题录和可得摘要评分。优先按相关性、其次按阅读价值排序，两项同分保留原检索顺序。':
+      modelRank?'AI 根据题名和可得摘要，先看研究对象、比较条件和实际测量的结局是否对得上，再看论文能否改变你的设计或解释。两项各 0–5 分，先比相关性，再比阅读价值，双同分保留原检索顺序。阴性结果也能排在前面。期刊和作者不参与评分。':
       ordered.length?'检索初排依据问题中的词在题名与摘要中的覆盖率，较少见的词权重较高。同分时优先数据库排名靠前的论文。':
       '此检索没有保存初排依据。导入本批完整评分后可查看前十篇。','guide'));
     if(reviewed?.audit)listing.append(el('p','评分文件自述来源 · '+reviewed.audit,'meta'));
@@ -2099,7 +2191,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       const paper=sources.get(row.url);
       if(!paper)continue;
       const item=el('li'), body=el('div'), text=el('p',undefined,'meta');
-      item.append(paperLink(paper.title,paper.url));
+      item.append(paperLink(paper.title,paper.url),paperByline(paper));
       if(reviewed || modelRank)item.append(el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
       item.append(body);
       if(row.brief){
@@ -2137,7 +2229,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       rest.append(el('summary','第 11 名起 · '+(allScores.length-PriorArt.readingLimit)+' 篇题录'));
       for(const row of allScores.slice(PriorArt.readingLimit)){
         const p=sources.get(row.url),li=el('li');
-        li.append(paperLink(p.title,p.url),el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
+        li.append(paperLink(p.title,p.url),paperByline(p),el('p','相关性 '+row.relevance+'/5 · 阅读价值 '+row.reading_value+'/5 · '+row.reason,'meta'));
         list.append(li);
       }
       rest.append(list);listing.append(rest);
@@ -2145,7 +2237,7 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
       const all=el('details'),list=el('ol');
       all.append(el('summary','全部 '+report.retrieved.length+' 篇题录 · 原检索顺序'));
       for(const paper of report.retrieved){
-        const li=el('li');li.append(paperLink(paper.title,paper.url));list.append(li);
+        const li=el('li');li.append(paperLink(paper.title,paper.url),paperByline(paper));list.append(li);
       }
       all.append(list);listing.append(all);
     }
@@ -2320,6 +2412,8 @@ const PubMedSearch = (() => {
     return tags(xml,'PubmedArticle').flatMap(([, ,entry]) => {
       const get = name => plain(tags(entry,name)[0]?.[2] || '');
       const pmid = get('PMID'), title = get('ArticleTitle');
+      const journalNode=tags(entry,'Journal')[0]?.[2] || '';
+      const journal=plain(tags(journalNode,'Title')[0]?.[2] || tags(journalNode,'ISOAbbreviation')[0]?.[2] || '');
       if (!/^\d+$/.test(pmid) || !title) return [];
       // References can carry their own PMC IDs and DOIs after the article IDs.
       const ownData=tags(entry,'PubmedData')[0]?.[2]?.split(/<ReferenceList\b/i)[0] || '';
@@ -2330,7 +2424,7 @@ const PubMedSearch = (() => {
         return {locator:label?'Abstract / '+plain(label):'Abstract',text:plain(v)};
       });
       const abstract = sections.map(s=>s.text).join(' ');
-      return [{id:pmid,title,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
+      return [{id:pmid,title,journal,url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',doi:ids.doi || null,
         pmcid:ids.pmc || null,abstract,abstract_sections:sections.flatMap(s=>s.text.split(/(?<=[.!?])\s+/).map(text=>({...s,text}))),
         is_review:tags(entry,'PublicationType').some(m=>/review|meta-analysis/i.test(plain(m[2]))),locator:'Abstract'}];
     });
@@ -2370,10 +2464,10 @@ const PubMedSearch = (() => {
   async function fullText(pmcid) {
     const response=await request(url('efetch',{db:'pmc',id:pmcid.slice(3),retmode:'xml'}));
     const xml=await response.text();
-    if(!/<body[\s>]/i.test(xml) || xml.length>4000000)throw Error('PMC 正文不可用');
+    if(!/<(?:body|front)[\s>]/i.test(xml) || xml.length>4000000)throw Error('PMC 论文数据不可用');
     return xml;
   }
-  return {search,fullText,routes};
+  return {search,fullText,routes,records};
 })();
 if(typeof module!=='undefined' && module.exports)module.exports=PubMedSearch;
 
@@ -2390,7 +2484,7 @@ async function lookup(query,timeoutMs=30000,pageSize=6){
   const strip=s=>String(s||'').replace(/<\/?(?:p|h[1-6]|br)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
   const articles=data.resultList.result.filter(r=>r.abstractText&&r.title&&r.id&&r.source).map((r,i)=>({
     id:'P'+(i+1),title:strip(r.title),url:'https://europepmc.org/article/'+encodeURIComponent(r.source)+'/'+encodeURIComponent(r.id),
-    doi:r.doi || null,pmcid:r.pmcid || null,
+    doi:r.doi || null,pmcid:r.pmcid || null,journal:strip(r.journalInfo?.journal?.title || r.journalTitle || r.journalInfo?.journal?.medlineAbbreviation),
     is_review:!!r.pubTypeList?.pubType?.some(t=>/review|meta-analysis/i.test(t)) || /systematic review|meta-analysis|[-–:]\s*a review\b/i.test(r.title),
     abstract:strip(r.abstractText).slice(0,4200),abstract_sections:abstractSections(r.abstractText,strip),
     level:'数据库摘要（最长 4200 字符）',locator:'Abstract'}));
@@ -2492,6 +2586,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   } else if(!corpus) corpus=await lookup(query,30000,24);
   const fromPubMed=corpus.provider==='PubMed';
   const writer=typeof module!=='undefined' && module.exports?require('./auto-briefs.js'):AutoBriefs;
+  const metadata=typeof module!=='undefined' && module.exports?require('./paper-metadata.js'):PaperMetadata;
   if(!rankPapers && typeof location!=='undefined' && /^https?:$/.test(location.protocol)) {
     rankPapers=async (q,papers)=>{
       const res=await fetch('/api/rank',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -2524,6 +2619,8 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
         if(xml.length>4000000)continue;
         const identity=matchesFrontMatter(xml,article);
         if(identity===false || (fromPubMed && identity!==true))continue;
+        const verified=metadata.jats(xml,article);
+        Object.assign(article,verified);
         const passages=bodyPassages(xml), displays=displayItems(xml);
         if(passages.length || displays.length)return {...article,passages,displays,
           full_text_status:'已检索'+(read===ncbiText?' PMC':' Europe PMC')+' 开放原文'};
@@ -2542,6 +2639,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   for(let i=0;i<eligible.length;i+=3){
     await Promise.all(eligible.slice(i,i+3).map(async j=>{ articles[j]=await addBody(articles[j]); }));
   }
+  await metadata.supplement(articles);
   const scope=fromPubMed?'PubMed 相关性检索，每式最多 12 条，交错合并去重':'Europe PMC 排序靠前的最多 24 条有摘要记录';
   const report=prior.rank({...card,groups,refs:[]},articles,{query,fetched_at:corpus.fetched_at,scope});
   if(!groups && report.matches.length)report.status='主题线索，尚未核对两组';
@@ -2550,6 +2648,7 @@ async function findPriorArt(card, query, {questionOnly=false,rankPapers,corpus}=
   if(corpus.searches)report.searches=corpus.searches;
   if(corpus.warning || scoreWarning)report.warning=[corpus.warning,scoreWarning].filter(Boolean).join(' ');
   report.retrieved=articles.map((a,i)=>({id:a.id,title:a.title,url:a.url,doi:a.doi,pmcid:a.pmcid,
+    journal:a.journal || '',correspondence:a.correspondence || null,
     abstract:a.abstract || '',best_route_rank:a.best_route_rank || null,coverage:a.full_text_status,rank:i+1,
     figures:(a.displays || []).filter(d=>d.id && /^PMC\d+$/.test(a.pmcid || '')).map(d=>({
       label:d.label,url:'https://pmc.ncbi.nlm.nih.gov/articles/'+a.pmcid+'/#'+encodeURIComponent(d.id)
@@ -2792,7 +2891,7 @@ const ReviewPanel=(()=>{
       const row=el('li'),d=ledger.decisions[item.id];
       const label=d?{include:'纳入',exclude:'排除',pending:'待处理'}[EvidenceReview.disposition(d)]:'待筛';
       row.append(button(item.title,()=>{activeId=item.id;recordDraft=null;render();$('studyEditor')?.scrollIntoView({block:'nearest'});}),
-        el('span',label,'study-status'));list.append(row);
+        el('span',label,'study-status'),paperByline(item));list.append(row);
     }
     area.append(list);
     if(records.length>pageSize){
@@ -2810,7 +2909,7 @@ const ReviewPanel=(()=>{
     const editor=el('div',undefined,'study-editor');editor.id='studyEditor';
     const link=el('a','打开来源');
     link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
-    editor.append(el('h4',item.title),link,el('p',item.id+' · '+(item.date||'日期待核对'),'meta'),
+    editor.append(el('h4',item.title),paperByline(item),link,el('p',item.id+' · '+(item.date||'日期待核对'),'meta'),
       el('p',item.abstract||'本条无摘要，请核对原文。'));
     const automation=ledger.reader?.[item.id];
     if(typeof automation?.message==='string')editor.append(el('p','批量筛读记录 · '+automation.message,'guide'));
@@ -3028,11 +3127,19 @@ function paperLink(text,url,cls) {
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   return link;
 }
-function paperCard(paper,kind,groups) {
+function paperByline(paper) {
+  const row=el('div',undefined,'meta');
+  const corr=paper.correspondence;
+  const names=Array.isArray(corr?.names)?corr.names.filter(n=>typeof n==='string' && n.trim()):[];
+  row.append(document.createTextNode('期刊：'+(paper.journal || '未提供')+' · 通讯作者：'+(names.join('、') || '未查到明确标注')));
+  if(names.length && PriorArt.validHTTPS(corr.url))row.append(' · ',paperLink(corr.source || '署名来源',corr.url));
+  return row;
+}
+function paperCard(paper,kind,groups,metadata=paper) {
   const card=el('article',undefined,'paper-hit');
   const title=el('h4');
   title.append(paperLink(paper.title,paper.url));
-  card.append(title);
+  card.append(title,paperByline(metadata));
   const actions=el('div',undefined,'paper-links');
   actions.append(paperLink('打开论文',paper.url));
   const figures=(paper.locations?.displays || []).filter(item=>item.url && item.url!==paper.url);
@@ -3060,6 +3167,7 @@ function paperCard(paper,kind,groups) {
 }
 function renderPriorReport(report,content,automatic=false) {
   const matches=report.matches, leads=report.leads || [], retrieved=report.retrieved || [];
+  const byURL=new Map(retrieved.map(p=>[p.url,p]));
   const featured=new Set([...matches,...leads].map(m=>m.url));
   const heading=el('p',undefined,'result-count');
   const cards=el('div',undefined,'paper-hits');
@@ -3078,9 +3186,9 @@ function renderPriorReport(report,content,automatic=false) {
     const size=primary.length+secondary.length+more.length;
     heading.textContent=term?'本次结果中找到 '+size+' 篇':'本次筛过 '+report.screened+' 篇 · 优先核读 '+matches.length+' 篇';
     cards.replaceChildren();
-    for(const m of primary)cards.append(paperCard(m,'match',report.groups));
+    for(const m of primary)cards.append(paperCard(m,'match',report.groups,byURL.get(m.url)));
     if(secondary.length)cards.append(el('h4','延伸阅读'));
-    for(const lead of secondary)cards.append(paperCard(lead,'lead'));
+    for(const lead of secondary)cards.append(paperCard(lead,'lead',undefined,byURL.get(lead.url)));
     if(more.length)cards.append(el('h4','其他检索结果'));
     for(const p of more)cards.append(paperCard(p,'retrieved'));
     if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
@@ -3095,7 +3203,7 @@ function renderPriorReport(report,content,automatic=false) {
     original.append(el('summary','全部 '+retrieved.length+' 篇题录'));
     const list=el('ol');
     for(const paper of retrieved){
-      const row=el('li');row.append(paperLink(paper.title,paper.url));
+      const row=el('li');row.append(paperLink(paper.title,paper.url),paperByline(paper));
       const fit=report.screening?.find(p=>p.url===paper.url);
       row.append(el('div',[paper.coverage,fit?.note].filter(Boolean).join(' · '),'meta'));list.append(row);
     }

@@ -65,7 +65,7 @@ async function challenge(ledger,spec,fetcher=fetch) {
       while (!route.done) {
         if (route.pages.length === task.maxPagesPerRoute) throw Error('已到查漏者设定的分页上限，路径尚未取全');
         attemptedRequest = search.requestURL(route,ledger.window);
-        const page = await search.page(route,ledger.window,fetcher);
+          const page = await search.page(route,ledger.window,fetcher,{bylines:false});
         review.append(staged,offset+i,page);
         attemptedRequest = null;
       }

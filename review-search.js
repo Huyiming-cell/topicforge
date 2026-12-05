@@ -63,6 +63,7 @@ const ReviewSearch = (() => {
     return {
       ...(firstAuthor ? {firstAuthor} : {}),
       id: item.source + ':' + item.id,
+      journal:plain(item.journalInfo?.journal?.title || item.journalTitle || item.journalInfo?.journal?.medlineAbbreviation),
       title: plain(item.title) || '题名缺失（' + item.source + ' ' + item.id + '）',
       url: 'https://europepmc.org/article/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.id),
       doi: plain(item.doi).toLowerCase(), pmid: plain(item.pmid) || (item.source === 'MED' ? item.id : ''),
@@ -81,12 +82,13 @@ const ReviewSearch = (() => {
     return {
       ...(firstAuthor ? {firstAuthor} : {}),
       id: 'doi:' + doi, title: plain(item.title?.[0]) || '题名缺失（' + doi + '）',
+      journal:item.type==='journal-article'?plain(item['container-title']?.[0]):'',
       url: 'https://doi.org/' + doi.split('/').map(encodeURIComponent).join('/'),
       doi, pmid: '', abstract: plain(item.abstract), date
     };
   }
 
-  async function page(route, window, fetcher = fetch) {
+  async function page(route, window, fetcher = fetch, {bylines=true}={}) {
     const request = requestURL(route, window);
     const response = await fetcher(request, {credentials:'omit', referrerPolicy:'no-referrer',
       redirect:'error', signal:AbortSignal.timeout(45000)});
@@ -106,6 +108,8 @@ const ReviewSearch = (() => {
     if (!route.cursor && records.length < total && (records.length < pageSize || !cursor))
       throw Error(route.source + ' 首次返回的记录少于总数且缺少完整分页，本次路径未完成');
     const next = records.length === pageSize && records.length < total ? cursor || null : null;
+    const metadata=typeof module!=='undefined' && module.exports?require('./paper-metadata.js'):PaperMetadata;
+    if(bylines)await metadata.supplement(records,fetcher);
     return {records, total, next, request, retrievedAt:new Date().toISOString()};
   }
   return {page, requestURL};

@@ -111,11 +111,19 @@ function paperLink(text,url,cls) {
   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   return link;
 }
-function paperCard(paper,kind,groups) {
+function paperByline(paper) {
+  const row=el('div',undefined,'meta');
+  const corr=paper.correspondence;
+  const names=Array.isArray(corr?.names)?corr.names.filter(n=>typeof n==='string' && n.trim()):[];
+  row.append(document.createTextNode('期刊：'+(paper.journal || '未提供')+' · 通讯作者：'+(names.join('、') || '未查到明确标注')));
+  if(names.length && PriorArt.validHTTPS(corr.url))row.append(' · ',paperLink(corr.source || '署名来源',corr.url));
+  return row;
+}
+function paperCard(paper,kind,groups,metadata=paper) {
   const card=el('article',undefined,'paper-hit');
   const title=el('h4');
   title.append(paperLink(paper.title,paper.url));
-  card.append(title);
+  card.append(title,paperByline(metadata));
   const actions=el('div',undefined,'paper-links');
   actions.append(paperLink('打开论文',paper.url));
   const figures=(paper.locations?.displays || []).filter(item=>item.url && item.url!==paper.url);
@@ -143,6 +151,7 @@ function paperCard(paper,kind,groups) {
 }
 function renderPriorReport(report,content,automatic=false) {
   const matches=report.matches, leads=report.leads || [], retrieved=report.retrieved || [];
+  const byURL=new Map(retrieved.map(p=>[p.url,p]));
   const featured=new Set([...matches,...leads].map(m=>m.url));
   const heading=el('p',undefined,'result-count');
   const cards=el('div',undefined,'paper-hits');
@@ -161,9 +170,9 @@ function renderPriorReport(report,content,automatic=false) {
     const size=primary.length+secondary.length+more.length;
     heading.textContent=term?'本次结果中找到 '+size+' 篇':'本次筛过 '+report.screened+' 篇 · 优先核读 '+matches.length+' 篇';
     cards.replaceChildren();
-    for(const m of primary)cards.append(paperCard(m,'match',report.groups));
+    for(const m of primary)cards.append(paperCard(m,'match',report.groups,byURL.get(m.url)));
     if(secondary.length)cards.append(el('h4','延伸阅读'));
-    for(const lead of secondary)cards.append(paperCard(lead,'lead'));
+    for(const lead of secondary)cards.append(paperCard(lead,'lead',undefined,byURL.get(lead.url)));
     if(more.length)cards.append(el('h4','其他检索结果'));
     for(const p of more)cards.append(paperCard(p,'retrieved'));
     if(!size)cards.append(el('p',term?'没有匹配的题名或 DOI，可以换一个词。':'未定位可优先核读的资料，新颖性待查。','meta'));
@@ -178,7 +187,7 @@ function renderPriorReport(report,content,automatic=false) {
     original.append(el('summary','全部 '+retrieved.length+' 篇题录'));
     const list=el('ol');
     for(const paper of retrieved){
-      const row=el('li');row.append(paperLink(paper.title,paper.url));
+      const row=el('li');row.append(paperLink(paper.title,paper.url),paperByline(paper));
       const fit=report.screening?.find(p=>p.url===paper.url);
       row.append(el('div',[paper.coverage,fit?.note].filter(Boolean).join(' · '),'meta'));list.append(row);
     }
