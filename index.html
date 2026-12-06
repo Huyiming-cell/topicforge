@@ -2326,9 +2326,11 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
         if(!current())return;
         row.brief=AutoBriefs.restoreBrief(packet,data.brief);
         showBrief(body,row.brief,paper,true);finished++;count();
+        window.topicTrial?.('brief_ready');
       }catch(error){
         if(!current())return;
         failed++;count();text.textContent='本篇导读未完成。'+error.message;
+        window.topicTrial?.('brief_failed');
         const retry=button('重试本篇',()=>{
           retry.remove();failed--;count();text.textContent='等候重试…';backlog.push(job);drain();
         });
@@ -2828,6 +2830,7 @@ const ReviewPanel=(()=>{
         const routes=readRoutes(queries);
         ledger=EvidenceReview.create(form(),{cutoff:cutoff.value,include:include.value.trim(),exclude:exclude.value.trim(),routes});
         render();msg('范围已登记。点击「检索所有分页」后才发送公开检索式。');
+        window.topicTrial?.('scope_registered');
       }catch(error){msg(error.message,true);}
     };
   }
@@ -2903,6 +2906,7 @@ const ReviewPanel=(()=>{
           const page=await ReviewSearch.page(route,ledger.window);
           if(!visited())return;
           EvidenceReview.append(ledger,index,page);
+          window.topicTrial?.('review_page');
           state.textContent=route.source+' · 已保存 '+route.pages.length+' 页。';
           if(single)task.stop=true;
         }
@@ -3027,6 +3031,7 @@ const ReviewPanel=(()=>{
         recordDraft=null;msg('阅读内容相同，已保留原有记录和来源。');return;
       }
       EvidenceReview.setDecision(ledger,item.id,value);invalidateAudit();recordDraft=null;render();msg('已保存本条筛读。');
+      window.topicTrial?.('reading_saved');
     });
     saveReading.disabled=!ledger.routes.every(route=>route.done);
     if(saveReading.disabled)editor.append(el('p','各路径取完并完成跨库去重后，可保存此条筛选决定。','guide'));
@@ -3162,7 +3167,7 @@ function form(){
   }
   return TopicForge.readCase(input);
 }
-function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}
+function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);if(/\.(docx|zip)$/i.test(name))window.topicTrial?.('word_requested');}
 function save(name,data){download(name,JSON.stringify(data,null,2),'application/json;charset=utf-8');}
 function clearCandidates(){
   run=null;selected=null;$('paper').hidden=true;$('paper').replaceChildren();$('output').replaceChildren();
@@ -3407,6 +3412,7 @@ function loadSavedRun(snapshot,c,synthetic=false){
 }
 function showProposal(id,box){
   const report=TopicProposals.create(run,id);
+  window.topicTrial?.(isDemo()?'demo_draft':'proposal_draft');
   if(isDemo())report.note='固定案例演示。'+report.note;
   box.replaceChildren(el('div','方向 '+id+' · 开题讨论草稿','meta'),el('h2',report.title),
     el('p',report.caseTitle,'meta'),el('blockquote',report.question));
@@ -3445,6 +3451,7 @@ function showMemo(id,box){
 function generate(){
   clearCandidates();run=isDemo()?TopicForge.makeRun(form(),initialLibrary):ReviewWorkflow.generate(ledger,form());
   renderRun();
+  window.topicTrial?.(isDemo()?'demo_candidates':'candidates',run.candidates.length);
 }
 function renderRun(){
   confirmRun();
@@ -3519,14 +3526,16 @@ $('questionSearch').addEventListener('submit',async event=>{
   const token=++questionRevision;
   box.querySelector('.reading-panel')?.stopWriting();
   submit.disabled=true;box.textContent='正在查找论文与开放原文…';
+  window.topicTrial?.('search_started');
   try {
     const topic={title:query,question:query};
     const report=await findPriorArt(topic,query,{questionOnly:true});
     if(token!==questionRevision)return;
     if(query!==field.value.trim()){box.textContent='问题已修改，请重新查找。';return;}
     renderPriorReport(report,box,true);
+    window.topicTrial?.('search_results',report.retrieved.length);
     box.append(button('保存本次查重',()=>save('TopicForge-问题查重.json',{topic,prior_art:report})));
-  } catch(error){if(token===questionRevision)box.textContent='检索未完成。'+error.message;}
+  } catch(error){if(token===questionRevision){box.textContent='检索未完成。'+error.message;window.topicTrial?.('search_failed');}}
   finally{submit.disabled=false;}
 });
 $('intake').addEventListener('submit',event=>{
@@ -3538,6 +3547,7 @@ $('intake').addEventListener('submit',event=>{
     }else{
       form();
       if($('reviewArea').hidden) ReviewPanel.start();
+      window.topicTrial?.('case_entered');
       $('results').scrollIntoView({block:'start'});
     }
   }catch(error){msg(error.message,true);}

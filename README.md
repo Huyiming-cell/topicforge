@@ -112,6 +112,12 @@ node cli.js proposals-reviewed TopicForge-候选.json selected-reports WRITER_MO
 
 每个方向有自己的 Word 文件、分题证据、前后稿和两轮评语。批次目录的 `batch.json` 列出本轮所选方向和逐题结果。所有复审维度均获 AI 认可的文件标为「AI复审稿」，有未解决意见的文件标为「待修订」，失败的方向保存已完成的步骤。存在待修订或失败的方向时，命令退出码为 1，可指定这些方向并换新目录重跑。AI 意见供开题讨论，正式评定由使用单位决定。
 
+## 邀请一位朋友独立试用
+
+托管者可启动单独的限额试用服务。Node.js 监听本机 4328（参与者入口）和 4329（仅本机结果页）。用 HTTPS 隧道只转发 4328，并设置环境变量 `TOPICFORGE_TRIAL_ORIGIN` 为隧道的 HTTPS 来源（不带末尾斜杠），`TOPICFORGE_TRIAL_DIR` 为仓库以外的私有记录目录。使用前述模型配置，运行 `node trial-host.js serve`，使用 Claude 配置则加 `--claude-profile`。在相同环境运行 `node trial-host.js invite`，把完整链接私发给一位测试者。每个邀请只供一个浏览器领取，有效期 48 小时，最多发起 60 次模型请求。试用时保持主机和隧道在线。
+
+朋友先看到说明并同意，随后能直接在浏览器使用工作台。邀请人访问本机 `http://127.0.0.1:4329/` 查看步骤、时间和错误类别。研究内容默认留在测试日志以外；测试者可以主动填写反馈或分享结果摘录。导出事件只说明发起下载。关闭页面可能没有结束记录。受邀网页支持检索、AI 导读、调研登记、构题和导出开题讨论草稿。批量 AI 撰写与复审仍使用前述命令行。普通本机与离线工作台均不启用试用记录。
+
 ## What the release verifies
 
 The public PurpleAir trial retrieved 298 Europe PMC records and 72 Crossref records with the example scope, yielding 343 distinct records. An independent citation check recovered one field study missing from that search. Adding it produced a 344-record review with one full-text card and 343 pending decisions. Both generation commands stopped at that point. This is a reproducible example of detecting a missed study. Index contents and counts can change. [Missed field study](https://doi.org/10.5194/amt-15-3315-2022) · [Study read in full](https://doi.org/10.3390/s22249669)

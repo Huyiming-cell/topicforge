@@ -167,9 +167,11 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
         if(!current())return;
         row.brief=AutoBriefs.restoreBrief(packet,data.brief);
         showBrief(body,row.brief,paper,true);finished++;count();
+        window.topicTrial?.('brief_ready');
       }catch(error){
         if(!current())return;
         failed++;count();text.textContent='本篇导读未完成。'+error.message;
+        window.topicTrial?.('brief_failed');
         const retry=button('重试本篇',()=>{
           retry.remove();failed--;count();text.textContent='等候重试…';backlog.push(job);drain();
         });

@@ -83,6 +83,7 @@ const ReviewPanel=(()=>{
         const routes=readRoutes(queries);
         ledger=EvidenceReview.create(form(),{cutoff:cutoff.value,include:include.value.trim(),exclude:exclude.value.trim(),routes});
         render();msg('范围已登记。点击「检索所有分页」后才发送公开检索式。');
+        window.topicTrial?.('scope_registered');
       }catch(error){msg(error.message,true);}
     };
   }
@@ -158,6 +159,7 @@ const ReviewPanel=(()=>{
           const page=await ReviewSearch.page(route,ledger.window);
           if(!visited())return;
           EvidenceReview.append(ledger,index,page);
+          window.topicTrial?.('review_page');
           state.textContent=route.source+' · 已保存 '+route.pages.length+' 页。';
           if(single)task.stop=true;
         }
@@ -282,6 +284,7 @@ const ReviewPanel=(()=>{
         recordDraft=null;msg('阅读内容相同，已保留原有记录和来源。');return;
       }
       EvidenceReview.setDecision(ledger,item.id,value);invalidateAudit();recordDraft=null;render();msg('已保存本条筛读。');
+      window.topicTrial?.('reading_saved');
     });
     saveReading.disabled=!ledger.routes.every(route=>route.done);
     if(saveReading.disabled)editor.append(el('p','各路径取完并完成跨库去重后，可保存此条筛选决定。','guide'));
