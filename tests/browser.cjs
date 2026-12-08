@@ -4,57 +4,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 
-async function trialSharing(browser) {
-  const {invite,servers}=require('../trial-host');
-  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'topicforge-sharing-'));
-  const entry=require('node:http').createServer();
-  const listen=s=>new Promise(resolve=>s.listen(0,'127.0.0.1',resolve));
-  const close=s=>new Promise(resolve=>s.close(resolve));
-  await listen(entry);
-  const base='http://127.0.0.1:'+entry.address().port;
-  const {publicServer,admin}=servers(dir,base,null);
-  entry.on('request',publicServer.listeners('request')[0]);
-  await listen(admin);
-  const owner=()=>fetch('http://127.0.0.1:'+admin.address().port).then(r=>r.text());
-  const page=await browser.newPage();
-  try {
-    await page.goto(base+'/#'+invite(dir));
-    await page.getByRole('button',{name:'同意并进入工作台'}).click();
-    await page.locator('#title').fill('Sharing preview fixture');
-    await page.locator('#constraints').fill('Do not send this detail');
-    const share=page.getByText('分享我的案例和现有结果',{exact:true});
-    const preview=page.getByLabel('准备分享给邀请人的内容');
-    await share.click();
-    await page.waitForFunction(()=>document.querySelector('textarea[aria-label="准备分享给邀请人的内容"]').value.includes('Sharing preview fixture'));
-    const initial=await preview.inputValue();
-    assert.match(initial,/Do not send this detail/);
-    assert.match(initial,/当前页面还没有候选/);
-    assert.doesNotMatch(await owner(),/Sharing preview fixture|Do not send this detail/);
-    await preview.fill(initial.replace('Do not send this detail','Redacted'));
-    await page.getByRole('button',{name:'确认发给邀请人'}).click();
-    await page.getByText('已送达，邀请人现在可以查看。').waitFor();
-    const delivered=await owner();
-    assert.match(delivered,/Sharing preview fixture/);assert.match(delivered,/Redacted/);
-    assert.doesNotMatch(delivered,/Do not send this detail/);
-    await share.click();
-    await page.selectOption('#example','comparison');
-    await page.getByRole('button',{name:'查看方向 A 的开题讨论草稿'}).click();
-    const title=await page.locator('#paper h2').innerText();
-    await share.click();
-    await page.waitForFunction(()=>document.querySelector('textarea[aria-label="准备分享给邀请人的内容"]').value.includes('当前打开的文稿'));
-    const draft=await preview.inputValue();
-    assert(draft.includes(title));assert.match(draft,/工作台演示案例/);
-    assert.doesNotMatch(draft,/Sharing preview fixture/);
-    await page.getByRole('button',{name:'确认发给邀请人'}).click();
-    await page.getByText('已送达，邀请人现在可以查看。').waitFor();
-    assert((await owner()).includes(title));
-  } finally {
-    await page.close();
-    await Promise.all([close(entry),close(admin)]);
-    fs.rmSync(dir,{recursive:true,force:true});
-  }
-}
-
 async function questionSearch(browser) {
   const page=await browser.newPage({acceptDownloads:true});
   try {
@@ -525,7 +474,6 @@ async function reviewedCase(browser){
     await reviewedCase(browser);
     await questionSearch(browser);
     await automaticReading(browser);
-    await trialSharing(browser);
     console.log('PASS: offline examples, five-year review registration, search and resume, screening, independent audit, review and draft exports, additional search, mobile layout');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

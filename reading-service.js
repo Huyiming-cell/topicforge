@@ -111,4 +111,4 @@ function createReader(config, callModel = completion) {
   }
   return {brief,rank};
 }
-module.exports={configure,createReader,completion};
+module.exports={configure,createReader};

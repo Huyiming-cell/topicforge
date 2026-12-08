@@ -43,7 +43,6 @@ function showBrief(box,b,paper,automatic) {
 
 function readingPanel(report,{standalone=false,automatic=false}={}) {
   const panel=el('details',undefined,'reading-panel');panel.open=standalone || automatic;
-  panel.readingReport=report;
   panel.append(el('summary','文献导读 · 前十篇'));
   const listing=el('div'), extras=el('details'), actions=el('div',undefined,'actions file-actions');
   const feedback=el('p',undefined,'meta');feedback.setAttribute('aria-live','polite');
@@ -168,11 +167,9 @@ function readingPanel(report,{standalone=false,automatic=false}={}) {
         if(!current())return;
         row.brief=AutoBriefs.restoreBrief(packet,data.brief);
         showBrief(body,row.brief,paper,true);finished++;count();
-        window.topicTrial?.('brief_ready');
       }catch(error){
         if(!current())return;
         failed++;count();text.textContent='本篇导读未完成。'+error.message;
-        window.topicTrial?.('brief_failed');
         const retry=button('重试本篇',()=>{
           retry.remove();failed--;count();text.textContent='等候重试…';backlog.push(job);drain();
         });
