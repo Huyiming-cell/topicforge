@@ -13,35 +13,61 @@ const secret=()=>crypto.randomBytes(32).toString('hex');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const frame=(heading,body)=>'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TopicForge · '+heading+'</title><style>body{color:#eef2f3;background:#11171a;max-width:780px;margin:8vh auto;padding:0 20px;font:17px/1.75 system-ui}h1{font-size:30px}button{font:inherit;padding:6px 14px;border-radius:8px;cursor:pointer}article{border-top:1px solid #596065;padding-top:8px}small{color:#b6c1c5}</style><h1>'+heading+'</h1>'+body+'</html>';
-const consent=frame('TopicForge 独立试用','<p>请用一个可以公开讨论的研究问题试用工作台。你可以从查论文或登记案例开始，也可以随时报告卡点或结束。</p><p>同意后，邀请人可看到本次操作的步骤、时间、题录数和成功或失败。反馈文字由你选填。测试日志不保存你填写的研究内容。公开检索词会发送到文献库，生成 AI 导读时，问题和论文片段会发送到邀请人配置的模型服务。</p><p>此版网页能导出开题讨论草稿。需要命令行的批量 AI 博士报告流程不在网页内。</p><button id="start">同意并进入工作台</button> <span id="message" role="status"></span><script>const invite=location.hash.slice(1);const b=document.getElementById("start"),m=document.getElementById("message");b.onclick=async()=>{b.disabled=true;try{const r=await fetch("/trial/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite})});if(!r.ok)throw Error("邀请无效、已领取或已到期。");location.replace("/");}catch(e){m.textContent=e.message;b.disabled=false;}};</script>');
+const consent=frame('TopicForge 独立试用','<p>请用一个可以公开讨论的研究问题试用工作台。你可以从查论文或登记案例开始，也可以随时报告卡点或结束。</p><p>同意后，邀请人可看到本次操作的步骤、时间、题录数和成功或失败。反馈文字由你选填。测试日志不保存你填写的研究内容。公开检索词会发送到文献库，生成 AI 导读时，问题和论文片段会发送到邀请人配置的模型服务。</p><p>此版网页能导出开题讨论草稿。需要命令行的批量 AI 博士报告流程不在网页内。</p><button id="start">同意并进入工作台</button> <span id="message" role="status"></span><script>const invite=location.hash.slice(1);const b=document.getElementById("start"),m=document.getElementById("message");b.onclick=async()=>{b.disabled=true;try{const r=await fetch("/trial/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite})});if(!r.ok){const data=await r.json();throw Error(data.error || "邀请无效或已到期。");}location.replace("/");}catch(e){m.textContent=e.message;b.disabled=false;}};</script>');
 
 function invite(dir,hours=48) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const token=secret(),id=hash(token);
   fs.writeFileSync(path.join(dir,id+'.json'),JSON.stringify({label:crypto.randomBytes(4).toString('hex'),
-    expires:Date.now()+hours*3600000,session:null,calls:0,events:[]}),{flag:'wx',mode:0o600});
+    expires:Date.now()+hours*3600000,browserLimit:1,calls:0,browsers:[]}),{flag:'wx',mode:0o600});
   return token;
+}
+function readInvitation(dir,id) {
+  if(!/^[a-f0-9]{64}$/.test(id))return null;
+  const filename=path.join(dir,id+'.json');
+  if(!fs.existsSync(filename))return null;
+  const s=JSON.parse(fs.readFileSync(filename,'utf8'));
+  if(Array.isArray(s.browsers))return s;
+  const {session,events,finished,...invitation}=s;
+  const browsers=session?[{session,label:s.label,events,finished:!!finished}]:[];
+  return {...invitation,browserLimit:1,browsers};
+}
+function writeInvitation(dir,id,state) {
+  const filename=path.join(dir,id+'.json');
+  fs.writeFileSync(filename+'.tmp',JSON.stringify(state),{mode:0o600});
+  fs.renameSync(filename+'.tmp',filename);
+}
+// Administrative changes run while the serving process is stopped.
+function updateInvitation(dir,token,expires,browserLimit) {
+  if(!/^[a-f0-9]{64}$/.test(token) || !Number.isSafeInteger(expires) || expires<=Date.now() ||
+    !Number.isSafeInteger(browserLimit) || browserLimit<1)throw Error('邀请参数无效');
+  const id=hash(token),state=readInvitation(dir,id);
+  if(!state || state.browsers.length>browserLimit)throw Error('找不到邀请或已有领取数超过新上限');
+  writeInvitation(dir,id,{...state,expires,browserLimit});
 }
 function servers(dir,origin,config,modelCall=completion) {
   const readers=new Map();
   const index=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const script=fs.readFileSync(path.join(__dirname,'trial-client.js'),'utf8');
-  const file=id=>path.join(dir,id+'.json');
-  const load=id=>/^[a-f0-9]{64}$/.test(id) && fs.existsSync(file(id))?JSON.parse(fs.readFileSync(file(id),'utf8')):null;
+  const load=id=>readInvitation(dir,id);
   function change(id,edit){
     const state=load(id);if(!state)throw Error('邀请无效');
     edit(state);
-    fs.writeFileSync(file(id)+'.tmp',JSON.stringify(state),{mode:0o600});
-    fs.renameSync(file(id)+'.tmp',file(id));return state;
+    writeInvitation(dir,id,state);return state;
   }
-  function record(id,name,extra={}){
+  function record(id,session,name,extra={}){
     return change(id,s=>{
-      if(s.finished || s.expires<=Date.now())throw Error('本次试用已结束');
-      if(extra.uid && s.events.some(e=>e.uid===extra.uid))return;
-      if(s.events.length>=2500 && name!=='finished')throw Error('本次记录已满');
-      s.events.push({at:new Date().toISOString(),name,...extra});
-      if(name==='finished')s.finished=true;
+      const browser=s.browsers.find(b=>b.session===session);
+      if(!browser || browser.finished || s.expires<=Date.now())throw Error('本次试用已结束');
+      if(extra.uid && browser.events.some(e=>e.uid===extra.uid))return;
+      if(browser.events.length>=2500 && name!=='finished')throw Error('本次记录已满');
+      browser.events.push({at:new Date().toISOString(),name,...extra});
+      if(name==='finished')browser.finished=true;
     });
+  }
+  function setSession(res,id,raw,expires){
+    const attrs='; Path=/; HttpOnly; SameSite=Strict; Expires='+new Date(expires).toUTCString()+(origin.startsWith('https:')?'; Secure':'');
+    res.setHeader('Set-Cookie',['tf_trial='+id+'.'+raw+attrs,'tf_visit_'+id+'='+raw+attrs]);
   }
   const json=(res,status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(obj));};
   const html=(res,page)=>{res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(page);};
@@ -55,25 +81,45 @@ function servers(dir,origin,config,modelCall=completion) {
     try{
       const cookies=/(?:^|;\s*)tf_trial=([a-f0-9]{64})\.([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
       const id=cookies?.[1],state=id?load(id):null;
-      const active=state && !state.finished && state.expires>Date.now() && state.session===hash(cookies[2]);
+      const session=cookies && hash(cookies[2]);
+      const browser=state?.browsers.find(b=>b.session===session);
+      const active=browser && !browser.finished && state.expires>Date.now();
       if(req.method==='GET' && req.url==='/trial/done')return html(res,frame('这次试用已结束','<p>你的结束记录已送达。可以关闭这个页面了。</p>'));
-      if(req.method==='GET' && req.url==='/')return html(res,active?index.replace('</body>',()=>'<script>const trialLabel="'+state.label+'";\n'+script+'</script></body>'):consent);
+      if(req.method==='GET' && req.url==='/'){
+        if(!active)return html(res,consent);
+        setSession(res,id,cookies[2],state.expires);
+        // The fragment is available only in the browser. Visiting another
+        // invitation still needs the consent screen even with a valid cookie.
+        const check='<script>if(location.hash.length===65)location.replace("/trial/invitation"+location.hash);</script>';
+        return html(res,index.replace('</head>',check+'</head>').replace('</body>',()=>'<script>if(location.hash.length!==65){const trialLabel="'+browser.label+'";\n'+script+'}</script></body>'));
+      }
+      if(req.method==='GET' && req.url==='/trial/invitation')return html(res,consent);
       if(req.method==='POST' && (req.headers.origin!==origin || !/^application\/json\b/i.test(req.headers['content-type'] || '')))
         return json(res,403,{error:'请从试用页操作'});
       if(req.method==='POST' && req.url==='/trial/start'){
         const {invite:token}=await body(req,256);
         if(typeof token!=='string' || !/^[a-f0-9]{64}$/.test(token))return json(res,403,{});
-        const key=hash(token),session=secret();
-        change(key,s=>{
-          if(s.session || s.expires<=Date.now())throw Error('邀请已使用或过期');
-          s.session=hash(session);s.events.push({at:new Date().toISOString(),name:'started'});
+        const key=hash(token);
+        const saved=new RegExp('(?:^|;\\s*)tf_visit_'+key+'=([a-f0-9]{64})(?:;|$)').exec(req.headers.cookie || '');
+        let raw=saved?.[1] || (id===key?cookies[2]:null);
+        const updated=change(key,s=>{
+          if(s.expires<=Date.now())throw Error('邀请已到期');
+          const returning=raw && s.browsers.find(b=>b.session===hash(raw));
+          if(returning){
+            if(returning.finished)throw Error('这个浏览器已经结束试用');
+            return;
+          }
+          if(s.browsers.length>=s.browserLimit)throw Error('邀请的浏览器名额已满');
+          raw=secret();
+          s.browsers.push({session:hash(raw),label:s.browsers.length?s.label+'-'+(s.browsers.length+1):s.label,
+            events:[{at:new Date().toISOString(),name:'started'}],finished:false});
         });
-        res.setHeader('Set-Cookie','tf_trial='+key+'.'+session+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=172800'+(origin.startsWith('https:')?'; Secure':''));
+        setSession(res,key,raw,updated.expires);
         return json(res,200,{ok:true});
       }
       if(!active){
-        if(req.method==='POST' && req.url==='/trial/event' && state?.finished && state.session===hash(cookies[2])){
-          const last=state.events.at(-1),again=await body(req,3200);
+        if(req.method==='POST' && req.url==='/trial/event' && browser?.finished){
+          const last=browser.events.at(-1),again=await body(req,3200);
           if(last?.name==='finished' && again.name==='finished' && again.uid===last.uid)return json(res,200,{ok:true});
         }
         return json(res,403,{error:'试用会话无效或已结束'});
@@ -83,29 +129,29 @@ function servers(dir,origin,config,modelCall=completion) {
       if(req.url==='/trial/share'){
         const {excerpt}=await body(req,72000);
         if(typeof excerpt!=='string' || !excerpt.trim() || excerpt.length>12000)return json(res,400,{});
-        if(state.events.filter(e=>e.name==='shared_result').length>=4)return json(res,429,{error:'本次邀请最多分享四段'});
-        record(id,'shared_result',{excerpt:excerpt.trim()});
+        if(browser.events.filter(e=>e.name==='shared_result').length>=4)return json(res,429,{error:'每个浏览器最多分享四段'});
+        record(id,session,'shared_result',{excerpt:excerpt.trim()});
         return json(res,200,{ok:true});
       }
       if(req.url==='/trial/event'){
         const {name,count,note,uid}=await body(req,3200);
         if(!(clientEvents.has(name) || name==='finished') || typeof uid!=='string' || !/^[a-f0-9-]{36}$/.test(uid))return json(res,400,{});
         if(note!==undefined && (!['reported_block','finished'].includes(name) || typeof note!=='string' || note.length>400))return json(res,400,{});
-        record(id,name,{uid,...(Number.isSafeInteger(count) && count>=0 && count<=100000?{count}:{}),...(note?{note}:{})});
+        record(id,session,name,{uid,...(Number.isSafeInteger(count) && count>=0 && count<=100000?{count}:{}),...(note?{note}:{})});
         return json(res,200,{ok:true});
       }
       if(!['/api/brief','/api/rank'].includes(req.url))return json(res,404,{});
       if(!config)return json(res,503,{error:'托管模型暂不可用'});
       const data=await body(req,300000);
-      if(!readers.has(id))readers.set(id,createReader(config,async(c,messages,max)=>{
+      if(!readers.has(session))readers.set(session,createReader(config,async(c,messages,max)=>{
         if(JSON.stringify(messages).length>125000)throw Error('本次材料超过试用上限');
         change(id,s=>{
-          if(s.finished || s.expires<=Date.now() || s.calls>=60)throw Error('本次邀请的模型额度已用完或已到期');
+          if(!s.browsers.some(b=>b.session===session && !b.finished) || s.expires<=Date.now() || s.calls>=60)throw Error('本次邀请的模型额度已用完或已到期');
           s.calls++;
         });
         return modelCall(c,messages,max);
       }));
-      const reader=readers.get(id);
+      const reader=readers.get(session);
       const result=req.url==='/api/brief'?{brief:await reader.brief(data.packet)}:await reader.rank(data.query,data.papers);
       return json(res,200,result);
     }catch(e){return json(res,400,{error:/^[\u3400-\u9fff]/u.test(e.message)?e.message.slice(0,120):'操作未完成，请重试'});}
@@ -116,10 +162,11 @@ function servers(dir,origin,config,modelCall=completion) {
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Frame-Options','DENY');
     const states=fs.readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)).map(f=>load(f.slice(0,-5)));
     html(res,frame('独立试用记录','<meta http-equiv="refresh" content="10"><p>每 10 秒更新。关页或掉线可能没有结束事件，最后一条记录仅表示最后送达的操作。耗时为相邻事件间的经过时间。</p>'+states.map(s=>
-      '<article><h2>'+(s.selfTest?'托管方自测 · ':'邀请 ')+s.label+' · '+(s.finished?'已主动结束':s.expires<=Date.now()?'已到期':s.session?'已开始':'等待开始')+'</h2><small>模型已请求 '+s.calls+' / 60 次</small><ol>'+s.events.map((e,i)=>
+      '<article><h2>'+(s.selfTest?'托管方自测 · ':'邀请 ')+s.label+' · '+(s.expires<=Date.now()?'已到期':!s.browsers.length?'等待开始':'已领取')+'</h2><small>已领取 '+s.browsers.length+' / '+s.browserLimit+' 个浏览器名额 · 模型已请求 '+s.calls+' / 60 次</small>'+s.browsers.map((b,n)=>
+        '<h3>浏览器 '+(n+1)+' · '+(b.finished?'已主动结束':'已开始')+'</h3><ol>'+b.events.map((e,i)=>
         '<li><time>'+escape(new Date(e.at).toLocaleString('zh-CN'))+'</time>　'+escape(names[e.name] || '')+
-        (e.count!==undefined?'（'+e.count+'）':'')+(i?' · +'+Math.round((Date.parse(e.at)-Date.parse(s.events[i-1].at))/1000)+' 秒':'')+(e.note?' · '+escape(e.note):'')+
-        (e.excerpt?'<details><summary>展开对方主动分享的摘录</summary><p style="white-space:pre-wrap">'+escape(e.excerpt)+'</p></details>':'')+'</li>').join('')+'</ol></article>').join('')));
+        (e.count!==undefined?'（'+e.count+'）':'')+(i?' · +'+Math.round((Date.parse(e.at)-Date.parse(b.events[i-1].at))/1000)+' 秒':'')+(e.note?' · '+escape(e.note):'')+
+        (e.excerpt?'<details><summary>展开对方主动分享的摘录</summary><p style="white-space:pre-wrap">'+escape(e.excerpt)+'</p></details>':'')+'</li>').join('')+'</ol>').join('')+'</article>').join('')));
   });
   return {publicServer,admin};
 }
@@ -133,4 +180,4 @@ if(require.main===module){
     publicServer.listen(4328,'127.0.0.1');admin.listen(4329,'127.0.0.1');
   }
 }
-module.exports={invite,servers};
+module.exports={invite,servers,updateInvitation};

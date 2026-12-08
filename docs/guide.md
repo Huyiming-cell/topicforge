@@ -112,7 +112,7 @@ node cli.js proposals-reviewed TopicForge-候选.json selected-reports WRITER_MO
 
 ## 邀请一位朋友独立试用
 
-托管者可启动单独的限额试用服务。Node.js 监听本机 4328（参与者入口）和 4329（仅本机结果页）。用 HTTPS 隧道只转发 4328，并设置环境变量 `TOPICFORGE_TRIAL_ORIGIN` 为隧道的 HTTPS 来源（不带末尾斜杠），`TOPICFORGE_TRIAL_DIR` 为仓库以外的私有记录目录。使用前述模型配置，运行 `node trial-host.js serve`，使用 Claude 配置则加 `--claude-profile`。在相同环境运行 `node trial-host.js invite`，把完整链接私发给一位测试者。每个邀请只供一个浏览器领取，有效期 48 小时，最多发起 60 次模型请求。试用时保持主机和隧道在线。
+托管者可启动单独的限额试用服务。Node.js 监听本机 4328（参与者入口）和 4329（仅本机结果页）。用 HTTPS 隧道只转发 4328，并设置环境变量 `TOPICFORGE_TRIAL_ORIGIN` 为隧道的 HTTPS 来源（不带末尾斜杠），`TOPICFORGE_TRIAL_DIR` 为仓库以外的私有记录目录。使用前述模型配置，运行 `node trial-host.js serve`，使用 Claude 配置则加 `--claude-profile`。在相同环境运行 `node trial-host.js invite`，把完整链接私发给一位测试者。新邀请默认限一个浏览器、有效期 48 小时。浏览器点击同意后才占名额。多人共用邀请时，各浏览器的试用记录分开，整条邀请共享 60 次模型请求。试用时保持主机和隧道在线。
 
 朋友先看到说明并同意，随后能直接在浏览器使用工作台。邀请人访问本机 `http://127.0.0.1:4329/` 查看步骤、时间和错误类别。研究内容默认留在测试日志以外；测试者可以主动填写反馈或分享结果摘录。导出事件只说明发起下载。关闭页面可能没有结束记录。受邀网页支持检索、AI 导读、调研登记、构题和导出开题讨论草稿。批量 AI 撰写与复审仍使用前述命令行。普通本机与离线工作台均不启用试用记录。
 
