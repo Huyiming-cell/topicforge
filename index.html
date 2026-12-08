@@ -2202,6 +2202,7 @@ function showBrief(box,b,paper,automatic) {
 
 function readingPanel(report,{standalone=false,automatic=false}={}) {
   const panel=el('details',undefined,'reading-panel');panel.open=standalone || automatic;
+  panel.readingReport=report;
   panel.append(el('summary','文献导读 · 前十篇'));
   const listing=el('div'), extras=el('details'), actions=el('div',undefined,'actions file-actions');
   const feedback=el('p',undefined,'meta');feedback.setAttribute('aria-live','polite');

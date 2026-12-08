@@ -7,13 +7,13 @@ const names={started:'同意并开始',workbench:'打开工作台',case_entered:
   review_page:'取回一页文献',reading_saved:'保存筛读决定',search_started:'提交检索',search_results:'返回题录',
   search_failed:'检索失败',brief_ready:'一篇导读生成',brief_failed:'一篇导读失败',paper_opened:'点击论文或原文链接',
   demo_candidates:'生成演示候选',candidates:'生成真实候选',demo_draft:'查看演示讨论稿',proposal_draft:'查看真实讨论稿',
-  word_requested:'请求下载 Word',reported_block:'主动报告卡住',shared_result:'主动分享结果摘录',finished:'主动结束测试'};
+  word_requested:'请求下载 Word',reported_block:'主动报告卡住',shared_result:'已收到主动分享的内容',finished:'主动结束测试'};
 const clientEvents=new Set(Object.keys(names).filter(k=>!['started','shared_result','finished'].includes(k)));
 const secret=()=>crypto.randomBytes(32).toString('hex');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const frame=(heading,body)=>'<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TopicForge · '+heading+'</title><style>body{color:#eef2f3;background:#11171a;max-width:780px;margin:8vh auto;padding:0 20px;font:17px/1.75 system-ui}h1{font-size:30px}button{font:inherit;padding:6px 14px;border-radius:8px;cursor:pointer}article{border-top:1px solid #596065;padding-top:8px}small{color:#b6c1c5}</style><h1>'+heading+'</h1>'+body+'</html>';
-const consent=frame('TopicForge 独立试用','<p>请用一个可以公开讨论的研究问题试用工作台。你可以从查论文或登记案例开始，也可以随时报告卡点或结束。</p><p>同意后，邀请人可看到本次操作的步骤、时间、题录数和成功或失败。反馈文字由你选填。测试日志不保存你填写的研究内容。公开检索词会发送到文献库，生成 AI 导读时，问题和论文片段会发送到邀请人配置的模型服务。</p><p>此版网页能导出开题讨论草稿。需要命令行的批量 AI 博士报告流程不在网页内。</p><button id="start">同意并进入工作台</button> <span id="message" role="status"></span><script>const invite=location.hash.slice(1);const b=document.getElementById("start"),m=document.getElementById("message");b.onclick=async()=>{b.disabled=true;try{const r=await fetch("/trial/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite})});if(!r.ok){const data=await r.json();throw Error(data.error || "邀请无效或已到期。");}location.replace("/");}catch(e){m.textContent=e.message;b.disabled=false;}};</script>');
+const consent=frame('TopicForge 独立试用','<p>请用一个可以公开讨论的研究问题试用工作台。你可以从查论文或登记案例开始，也可以随时报告卡点或结束。</p><p>同意后，邀请人可看到本次操作的步骤、时间、题录数和成功或失败。反馈文字由你选填。默认只记录步骤。你可以在工作台点「分享我的案例和现有结果」，预览并删改后确认发送。只有你确认发送的文字会出现在邀请人的私有面板。公开检索词会发送到文献库，生成 AI 导读时，问题和论文片段会发送到邀请人配置的模型服务。</p><p>此版网页能导出开题讨论草稿。需要命令行的批量 AI 博士报告流程不在网页内。</p><button id="start">同意并进入工作台</button> <span id="message" role="status"></span><script>const invite=location.hash.slice(1);const b=document.getElementById("start"),m=document.getElementById("message");b.onclick=async()=>{b.disabled=true;try{const r=await fetch("/trial/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite})});if(!r.ok){const data=await r.json();throw Error(data.error || "邀请无效或已到期。");}location.replace("/");}catch(e){m.textContent=e.message;b.disabled=false;}};</script>');
 
 function invite(dir,hours=48) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -127,10 +127,15 @@ function servers(dir,origin,config,modelCall=completion) {
       if(req.method==='GET' && req.url==='/api/status')return json(res,200,{app:'TopicForge',ready:!!config});
       if(req.method!=='POST')return json(res,404,{});
       if(req.url==='/trial/share'){
-        const {excerpt}=await body(req,72000);
-        if(typeof excerpt!=='string' || !excerpt.trim() || excerpt.length>12000)return json(res,400,{});
-        if(browser.events.filter(e=>e.name==='shared_result').length>=4)return json(res,429,{error:'每个浏览器最多分享四段'});
-        record(id,session,'shared_result',{excerpt:excerpt.trim()});
+        const {excerpt,uid}=await body(req,384256);
+        if(typeof excerpt!=='string' || !excerpt.trim() || excerpt.length>64000 ||
+          (uid!==undefined && (typeof uid!=='string' || !/^[a-f0-9-]{36}$/.test(uid))))return json(res,400,{error:'分享内容为空、太长或格式无效'});
+        const latest=load(id)?.browsers.find(b=>b.session===session);
+        const shares=latest?.events.filter(e=>e.name==='shared_result') || [];
+        const previous=uid && shares.find(e=>e.uid===uid);
+        if(previous)return previous.excerpt===excerpt.trim()?json(res,200,{ok:true}):json(res,409,{error:'重试内容与上次不同'});
+        if(shares.length>=4)return json(res,429,{error:'每个浏览器最多分享四次'});
+        record(id,session,'shared_result',{excerpt:excerpt.trim(),...(uid?{uid}:{})});
         return json(res,200,{ok:true});
       }
       if(req.url==='/trial/event'){
@@ -161,12 +166,14 @@ function servers(dir,origin,config,modelCall=completion) {
     if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host) || req.url!=='/' || req.method!=='GET')return json(res,403,{});
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Frame-Options','DENY');
     const states=fs.readdirSync(dir).filter(f=>/^[a-f0-9]{64}\.json$/.test(f)).map(f=>load(f.slice(0,-5)));
-    html(res,frame('独立试用记录','<meta http-equiv="refresh" content="10"><p>每 10 秒更新。关页或掉线可能没有结束事件，最后一条记录仅表示最后送达的操作。耗时为相邻事件间的经过时间。</p>'+states.map(s=>
+    html(res,frame('独立试用记录','<script>setInterval(()=>{if(!document.querySelector("details[open]") && !window.getSelection()?.toString())location.reload()},10000)</script><p>展开「查看分享内容」即可阅读，阅读时暂停自动刷新。步骤记录每 10 秒更新。</p>'+states.map(s=>
       '<article><h2>'+(s.selfTest?'托管方自测 · ':'邀请 ')+s.label+' · '+(s.expires<=Date.now()?'已到期':!s.browsers.length?'等待开始':'已领取')+'</h2><small>已领取 '+s.browsers.length+' / '+s.browserLimit+' 个浏览器名额 · 模型已请求 '+s.calls+' / 60 次</small>'+s.browsers.map((b,n)=>
-        '<h3>浏览器 '+(n+1)+' · '+(b.finished?'已主动结束':'已开始')+'</h3><ol>'+b.events.map((e,i)=>
+        '<h3>浏览器 '+(n+1)+' · '+(b.finished?'已主动结束':'已开始')+'</h3>'+
+        (b.events.some(e=>e.excerpt)?b.events.filter(e=>e.excerpt).map((e,i)=>'<details><summary>查看分享内容 · 第 '+(i+1)+' 次</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(e.excerpt)+'</p></details>').join(''):'<p>尚未收到此浏览器主动分享的案例或结果。</p>')+
+        '<ol>'+b.events.map((e,i)=>
         '<li><time>'+escape(new Date(e.at).toLocaleString('zh-CN'))+'</time>　'+escape(names[e.name] || '')+
         (e.count!==undefined?'（'+e.count+'）':'')+(i?' · +'+Math.round((Date.parse(e.at)-Date.parse(b.events[i-1].at))/1000)+' 秒':'')+(e.note?' · '+escape(e.note):'')+
-        (e.excerpt?'<details><summary>展开对方主动分享的摘录</summary><p style="white-space:pre-wrap">'+escape(e.excerpt)+'</p></details>':'')+'</li>').join('')+'</ol>').join('')+'</article>').join('')));
+        '</li>').join('')+'</ol>').join('')+'</article>').join('')));
   });
   return {publicServer,admin};
 }

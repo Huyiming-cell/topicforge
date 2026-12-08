@@ -29,12 +29,18 @@ test('one invitation admits one browser, records consented milestones privately,
   for(let i=0;i<2;i++)assert.equal((await post('/trial/event',ev)).ok,true);
   assert.equal((await post('/trial/event',{...ev,name:'unrecognized'})).ok,false);
   assert.equal((await post('/trial/share',{excerpt:'chosen <result>'})).ok,true);
+  const delivery={uid:crypto.randomUUID(),excerpt:'研究输入与文稿'.repeat(2200)};
+  for(let i=0;i<2;i++)assert.equal((await post('/trial/share',delivery)).ok,true);
+  assert.equal((await post('/trial/share',{...delivery,excerpt:'changed'})).status,409);
+  assert.equal((await post('/trial/share',{excerpt:'x'.repeat(64001)})).status,400);
   const end={name:'finished',uid:crypto.randomUUID(),note:'test complete'};
   assert.equal((await post('/trial/event',end)).ok,true);
   assert.equal((await post('/trial/event',end)).ok,true);
   assert.equal((await post('/trial/share',{excerpt:'late'})).status,403);
   const page=await (await fetch(owner)).text();
   assert.match(page,/test complete/);assert.match(page,/chosen &lt;result&gt;/);assert.doesNotMatch(page,/private unreported text/);
+  assert(page.includes(delivery.excerpt));
+  assert.equal(page.match(/<summary>查看分享内容/g).length,2);
   assert.equal(page.match(/返回题录/g).length,1);
   assert.doesNotMatch(await (await fetch(base)).text(),/test complete/);
 });
